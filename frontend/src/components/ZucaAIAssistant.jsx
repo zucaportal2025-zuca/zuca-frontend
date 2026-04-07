@@ -6,29 +6,60 @@ import BASE_URL from "../api";
 import logoImg from "../assets/zuca-logo.png";
 import { 
   FiSend, FiX, FiMinimize2, FiMaximize2, 
-  FiTrash, FiMic, FiMicOff, FiCopy, FiCheck
+  FiTrash, FiMic, FiMicOff, FiCopy, FiCheck,
+  FiDownload, FiPaperclip
 } from "react-icons/fi";
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
-export default function ZucaAIAssistant({ user, onClose, isOpen, isFullPage, onBack }) {
-  const navigate = useNavigate();
+export default function ZucaAIAssistant({ user, onClose, isOpen, isFullPage, onBack, navigate }) {
+  //const navigate = useNavigate();
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
+  const [attachments, setAttachments] = useState([]);
   const messagesEndRef = useRef(null);
   const recognitionRef = useRef(null);
   const lastRequestTime = useRef(0);
+  const fileInputRef = useRef(null);
 
-  // Welcome message when component mounts
+  // Load chat history
   useEffect(() => {
-    setMessages([{
-      id: Date.now(),
-      role: "assistant",
-      content: `Tumsifu Yesu Kristu! 🙏\n\nHello ${user?.fullName?.split(" ")[0] || "there"}! I'm your ZUCA AI Assistant.\n\nWhat would you like to do today?\n\n• Check my pledges\n• Find a hymn\n• Send a message to chat\n• Ask me anything!`,
-      timestamp: new Date()
-    }]);
-  }, [user]);
+    const savedHistory = localStorage.getItem('zuca_ai_history');
+    if (savedHistory && !isFullPage) {
+      try {
+        const history = JSON.parse(savedHistory);
+        if (history.length > 0) {
+          setMessages(history.map(msg => ({ ...msg, timestamp: new Date(msg.timestamp) })));
+        }
+      } catch (e) {}
+    }
+  }, [isFullPage]);
+
+  // Save chat history
+  useEffect(() => {
+    if (!isFullPage && messages.length > 0) {
+      const toSave = messages.slice(-100).map(msg => ({
+        ...msg,
+        timestamp: msg.timestamp.toISOString()
+      }));
+      localStorage.setItem('zuca_ai_history', JSON.stringify(toSave));
+    }
+  }, [messages, isFullPage]);
+
+  // Welcome message
+  useEffect(() => {
+    if (messages.length === 0) {
+      setMessages([{
+        id: Date.now(),
+        role: "assistant",
+        content: `Tumsifu Yesu Kristu! 🙏\n\nHello **${user?.fullName?.split(" ")[0] || "there"}**! I'm your **ZUCA AI Assistant**.\n\n### What I can do:\n\n| Command | What happens |\n|---------|--------------|\n| 📸 **Open Gallery** | Opens the media gallery |\n| 🎵 **Open Hymn Book** | Opens all hymns |\n| 📖 **Show lyrics for [song]** | Opens exact hymn page |\n| 💰 **What do I owe?** | Shows your pledges |\n| 💵 **I want to give 5000** | Creates a pledge |\n| 💬 **Tell everyone hello** | Sends to chat |\n| 🔔 **Read notifications** | Shows all unread |\n| ✅ **Mark all as read** | Clears notifications |\n| 👤 **Who am I?** | Your profile |\n| ⛪ **When is mass?** | Mass schedule |\n| 🏠 **What jumuia groups?** | List of groups |\n\n**Try saying "Open Gallery" or "Show lyrics for Amazing Grace"** 🙏`,
+        timestamp: new Date()
+      }]);
+    }
+  }, [user, messages.length]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -69,83 +100,96 @@ export default function ZucaAIAssistant({ user, onClose, isOpen, isFullPage, onB
     } catch(e) {}
   };
 
-  // Send message to AI
-  const sendMessage = async () => {
-    if (!input.trim()) return;
-    if (loading) return;
-    
-    // Rate limit: prevent more than 1 request per 2 seconds
-    const now = Date.now();
-    if (now - lastRequestTime.current < 2000) {
-      const waitTime = Math.ceil((2000 - (now - lastRequestTime.current)) / 1000);
-      setMessages(prev => [...prev, {
-        id: Date.now(),
-        role: "assistant",
-        content: `Please wait ${waitTime} second(s) before sending another message. 🙏`,
-        timestamp: new Date()
-      }]);
-      return;
-    }
-    
-    const userMessage = input.trim();
-    
-    // Add user message to chat
+  const handleFileAttach = (e) => {
+    const files = Array.from(e.target.files);
+    const newAttachments = files.map(file => ({
+      id: Date.now() + Math.random(),
+      name: file.name,
+      type: file.type,
+      size: file.size,
+      file: file
+    }));
+    setAttachments(prev => [...prev, ...newAttachments]);
+  };
+
+  const removeAttachment = (id) => {
+    setAttachments(prev => prev.filter(a => a.id !== id));
+  };
+
+ const sendMessage = async () => {
+  if ((!input.trim() && attachments.length === 0)) return;
+  if (loading) return;
+  
+  const now = Date.now();
+  if (now - lastRequestTime.current < 2000) {
+    const waitTime = Math.ceil((2000 - (now - lastRequestTime.current)) / 1000);
     setMessages(prev => [...prev, {
       id: Date.now(),
-      role: "user",
-      content: userMessage,
+      role: "assistant",
+      content: `Please wait ${waitTime} second(s) before sending another message. 🙏`,
       timestamp: new Date()
     }]);
-    setInput("");
-    setLoading(true);
-    lastRequestTime.current = now;
+    return;
+  }
+  
+  const userMessage = input.trim();
+  
+  setMessages(prev => [...prev, {
+    id: Date.now(),
+    role: "user",
+    content: userMessage,
+    timestamp: new Date()
+  }]);
+  setInput("");
+  setAttachments([]);
+  setLoading(true);
+  lastRequestTime.current = now;
+  
+  try {
+    const token = localStorage.getItem("token");
     
-    try {
-      const token = localStorage.getItem("token");
-      
-      const response = await axios.post(`${BASE_URL}/api/ai/assistant`, {
-        message: userMessage
-      }, {
-        headers: { Authorization: `Bearer ${token}` },
-        timeout: 30000
-      });
-      
-      // Add AI response to chat
-      let aiResponse = response.data.response;
-      // Remove any markdown asterisks
-      aiResponse = aiResponse.replace(/\*\*/g, '');
-      
+    const response = await axios.post(`${BASE_URL}/api/ai/assistant`, {
+      message: userMessage
+    }, {
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: 30000
+    });
+    
+    const aiResponse = response.data.response;
+    
+    // Handle navigation actions - USE NAVIGATE
+    if (response.data.action === "navigate" && response.data.path) {
       setMessages(prev => [...prev, {
         id: Date.now() + 1,
         role: "assistant",
         content: aiResponse,
         timestamp: new Date()
       }]);
-      
-    } catch (err) {
-      console.error("AI error:", err);
-      
-      let errorMessage = "Sorry, I'm having trouble right now. Please try again in a moment. Tumsifu Yesu Kristu! 🙏";
-      
-      if (err.code === 'ECONNABORTED') {
-        errorMessage = "The request took too long. Please try again. 🙏";
-      } else if (err.response?.status === 429) {
-        errorMessage = "Too many requests. Please wait a moment and try again. 🙏";
-      } else if (err.response?.status === 401) {
-        errorMessage = "Your session expired. Please refresh the page. 🙏";
-      }
-      
+      setTimeout(() => {
+        navigate(response.data.path);  // ← USE NAVIGATE
+        onClose(); // Optional: close AI after navigation
+      }, 500);
+    } else {
       setMessages(prev => [...prev, {
-        id: Date.now(),
+        id: Date.now() + 1,
         role: "assistant",
-        content: errorMessage,
+        content: aiResponse,
         timestamp: new Date()
       }]);
-    } finally {
-      setLoading(false);
     }
-  };
-
+    
+  } catch (err) {
+    console.error("AI error:", err);
+    setMessages(prev => [...prev, {
+      id: Date.now(),
+      role: "assistant",
+      content: "Tumsifu Yesu Kristu! 🙏 I'm having trouble connecting. Please try again.",
+      timestamp: new Date()
+    }]);
+  } finally {
+    setLoading(false);
+  }
+};
   const clearChat = () => {
     setMessages([{
       id: Date.now(),
@@ -153,6 +197,23 @@ export default function ZucaAIAssistant({ user, onClose, isOpen, isFullPage, onB
       content: `Chat cleared! 👋 Hello again! I'm still here for you. What would you like to do? Tumsifu Yesu Kristu! 🙏`,
       timestamp: new Date()
     }]);
+    localStorage.removeItem('zuca_ai_history');
+  };
+
+  const exportChat = () => {
+    const chatText = messages.map(msg => {
+      const role = msg.role === 'user' ? 'You' : 'ZUCA AI';
+      const time = msg.timestamp.toLocaleString();
+      return `[${time}] ${role}:\n${msg.content}\n`;
+    }).join('\n---\n');
+    
+    const blob = new Blob([chatText], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `zuca-chat-${new Date().toISOString().slice(0,19)}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleKeyPress = (e) => {
@@ -164,15 +225,176 @@ export default function ZucaAIAssistant({ user, onClose, isOpen, isFullPage, onB
 
   const formatTime = (date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  // Format message content (remove markdown)
-  const formatContent = (content) => {
-    // Remove any ** markdown
-    let cleanContent = content.replace(/\*\*/g, '');
-    
-    return cleanContent.split('\n').map((line, i) => (
-      <div key={i}>{line || <br />}</div>
-    ));
+  // Message component with ZUCA logo as AI avatar
+  const MessageBubble = ({ msg, isUser }) => (
+    <div style={{ 
+      display: "flex", gap: "12px", 
+      flexDirection: isUser ? "row-reverse" : "row", 
+      alignItems: "flex-start", marginBottom: "16px" 
+    }}>
+      {/* Avatar - ZUCA logo for AI, user initial for user */}
+      <div style={{ 
+        width: isFullPage ? "40px" : "32px", 
+        height: isFullPage ? "40px" : "32px", 
+        borderRadius: "50%", 
+        background: isUser 
+          ? "linear-gradient(135deg, #10b981, #059669)" 
+          : "transparent",
+        border: isUser ? "none" : "2px solid rgba(255,255,255,0.2)",
+        display: "flex", alignItems: "center", justifyContent: "center", 
+        fontSize: isFullPage ? "18px" : "14px", flexShrink: 0,
+        overflow: "hidden"
+      }}>
+        {isUser ? (
+          user?.fullName?.charAt(0).toUpperCase() || "👤"
+        ) : (
+          <img 
+            src={logoImg} 
+            alt="ZUCA" 
+            style={{ 
+              width: "100%", 
+              height: "100%", 
+              borderRadius: "50%", 
+              objectFit: "cover",
+              background: "white",
+              padding: isFullPage ? "4px" : "3px"
+            }} 
+          />
+        )}
+      </div>
+      
+      {/* Message bubble */}
+      <div style={{ 
+        maxWidth: isFullPage ? "70%" : "75%", 
+        padding: isFullPage ? "12px 18px" : "10px 14px", 
+        borderRadius: "20px", 
+        background: isUser ? "rgba(16,185,129,0.15)" : "rgba(255,255,255,0.08)", 
+        color: "rgba(255,255,255,0.9)", 
+        fontSize: isFullPage ? "15px" : "13px", 
+        lineHeight: "1.5", 
+        position: "relative" 
+      }}>
+        {isUser ? (
+          <div style={{ whiteSpace: "pre-wrap" }}>{msg.content}</div>
+        ) : (
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+            a: ({node, ...props}) => <a {...props} target="_blank" rel="noopener noreferrer" style={{ color: "#8b5cf6" }} />,
+            table: ({node, ...props}) => <table {...props} style={{ borderCollapse: "collapse", width: "100%", margin: "8px 0" }} />,
+            th: ({node, ...props}) => <th {...props} style={{ border: "1px solid rgba(255,255,255,0.2)", padding: "6px", textAlign: "left" }} />,
+            td: ({node, ...props}) => <td {...props} style={{ border: "1px solid rgba(255,255,255,0.2)", padding: "6px" }} />
+          }}>
+            {msg.content}
+          </ReactMarkdown>
+        )}
+        
+        <div style={{ 
+          fontSize: isFullPage ? "10px" : "9px", 
+          color: "rgba(255,255,255,0.4)", 
+          marginTop: "8px", 
+          display: "flex", 
+          justifyContent: "space-between", 
+          alignItems: "center" 
+        }}>
+          <span>{formatTime(msg.timestamp)}</span>
+          <button 
+            onClick={() => copyToClipboard(msg.content, msg.id)} 
+            style={{ background: "transparent", border: "none", color: "rgba(255,255,255,0.4)", cursor: "pointer" }}
+          >
+            {copiedId === msg.id ? <FiCheck size={isFullPage ? 12 : 10} /> : <FiCopy size={isFullPage ? 12 : 10} />}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  // ChatGPT-style typing indicator
+  const TypingIndicator = () => (
+    <div style={{ display: "flex", gap: "12px", alignItems: "center", marginBottom: "16px" }}>
+      {/* ZUCA Logo avatar */}
+      <div style={{ 
+        width: isFullPage ? "40px" : "32px", 
+        height: isFullPage ? "40px" : "32px", 
+        borderRadius: "50%", 
+        border: "2px solid rgba(255,255,255,0.2)",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        overflow: "hidden"
+      }}>
+        <img 
+          src={logoImg} 
+          alt="ZUCA" 
+          style={{ 
+            width: "100%", 
+            height: "100%", 
+            borderRadius: "50%", 
+            objectFit: "cover",
+            background: "white",
+            padding: isFullPage ? "4px" : "3px"
+          }} 
+        />
+      </div>
+      
+      {/* Typing dots animation */}
+      <div style={{ 
+        padding: isFullPage ? "12px 18px" : "10px 14px", 
+        borderRadius: "20px", 
+        background: "rgba(255,255,255,0.08)",
+        display: "flex",
+        gap: "8px",
+        alignItems: "center"
+      }}>
+        <div className="typing-dot" style={{ animationDelay: "0s" }}></div>
+        <div className="typing-dot" style={{ animationDelay: "0.2s" }}></div>
+        <div className="typing-dot" style={{ animationDelay: "0.4s" }}></div>
+        <span style={{ fontSize: isFullPage ? "13px" : "11px", color: "rgba(255,255,255,0.5)", marginLeft: "4px" }}>
+          ZUCA AI is thinking...
+        </span>
+      </div>
+      
+      <style>{`
+        .typing-dot {
+          width: ${isFullPage ? "10px" : "8px"};
+          height: ${isFullPage ? "10px" : "8px"};
+          background: rgba(255,255,255,0.6);
+          border-radius: 50%;
+          animation: typingWave 1.4s infinite ease-in-out;
+        }
+        
+        @keyframes typingWave {
+          0%, 60%, 100% {
+            transform: translateY(0);
+            opacity: 0.4;
+          }
+          30% {
+            transform: translateY(-10px);
+            opacity: 1;
+          }
+        }
+      `}</style>
+    </div>
+  );
+
+  const AttachmentPreview = () => {
+    if (attachments.length === 0) return null;
+    return (
+      <div style={{ padding: "8px 12px", display: "flex", gap: "8px", flexWrap: "wrap", borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+        {attachments.map(att => (
+          <div key={att.id} style={{ background: "rgba(255,255,255,0.1)", borderRadius: "16px", padding: "4px 10px", display: "flex", alignItems: "center", gap: "6px", fontSize: "11px" }}>
+            📎 {att.name.substring(0, 20)}{att.name.length > 20 ? '...' : ''}
+            <button onClick={() => removeAttachment(att.id)} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.6)", cursor: "pointer" }}>✕</button>
+          </div>
+        ))}
+      </div>
+    );
   };
+
+  const quickActions = [
+    { emoji: "📸", label: "Open Gallery", action: "Open Gallery" },
+    { emoji: "🎵", label: "Open Hymn Book", action: "Open Hymn Book" },
+    { emoji: "💰", label: "What do I owe?", action: "What do I owe?" },
+    { emoji: "💬", label: "Send to chat", action: "Tell everyone hello" },
+    { emoji: "🔔", label: "Read notifications", action: "Read notifications" },
+    { emoji: "👤", label: "Who am I?", action: "Who am I?" },
+  ];
 
   // Full page mode
   if (isFullPage) {
@@ -184,67 +406,28 @@ export default function ZucaAIAssistant({ user, onClose, isOpen, isFullPage, onB
             <img src={logoImg} alt="ZUCA" style={fullPageLogoStyle} />
             <h2 style={{ margin: 0, color: "white" }}>ZUCA AI Assistant</h2>
           </div>
-          <button onClick={onClose} style={closeButtonStyle}>✕</button>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button onClick={exportChat} style={closeButtonStyle} title="Export chat">📥</button>
+            <button onClick={clearChat} style={closeButtonStyle} title="Clear chat">🗑️</button>
+            <button onClick={onClose} style={closeButtonStyle}>✕</button>
+          </div>
         </div>
         
         <div style={fullPageMessagesStyle}>
           {messages.map((msg) => (
-            <div key={msg.id} style={{ 
-              display: "flex", gap: "12px", 
-              flexDirection: msg.role === "user" ? "row-reverse" : "row", 
-              alignItems: "flex-start", marginBottom: "16px" 
-            }}>
-              <div style={{ 
-                width: "40px", height: "40px", borderRadius: "50%", 
-                background: msg.role === "user" 
-                  ? "linear-gradient(135deg, #10b981, #059669)" 
-                  : "linear-gradient(135deg, #8b5cf6, #6366f1)", 
-                display: "flex", alignItems: "center", justifyContent: "center", 
-                fontSize: "18px", flexShrink: 0 
-              }}>
-                {msg.role === "user" ? "👤" : 
-                  <img src={logoImg} alt="ZUCA" style={{ width: "32px", height: "32px", borderRadius: "50%", objectFit: "contain" }} />
-                }
-              </div>
-              <div style={{ 
-                maxWidth: "70%", padding: "12px 18px", borderRadius: "20px", 
-                background: msg.role === "user" ? "rgba(16,185,129,0.15)" : "rgba(255,255,255,0.08)", 
-                color: "rgba(255,255,255,0.9)", fontSize: "15px", lineHeight: "1.5", 
-                position: "relative" 
-              }}>
-                <div style={{ whiteSpace: "pre-wrap" }}>{formatContent(msg.content)}</div>
-                <div style={{ fontSize: "10px", color: "rgba(255,255,255,0.4)", marginTop: "8px" }}>
-                  {formatTime(msg.timestamp)}
-                </div>
-                <button 
-                  onClick={() => copyToClipboard(msg.content, msg.id)} 
-                  style={{ position: "absolute", bottom: "8px", right: "12px", 
-                    background: "transparent", border: "none", color: "rgba(255,255,255,0.4)", 
-                    cursor: "pointer" }}
-                >
-                  {copiedId === msg.id ? <FiCheck size={12} /> : <FiCopy size={12} />}
-                </button>
-              </div>
-            </div>
+            <MessageBubble key={msg.id} msg={msg} isUser={msg.role === "user"} />
           ))}
-          {loading && (
-            <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
-              <div style={{ width: "40px", height: "40px", borderRadius: "50%", 
-                background: "linear-gradient(135deg, #8b5cf6, #6366f1)", 
-                display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <img src={logoImg} alt="ZUCA" style={{ width: "32px", height: "32px", borderRadius: "50%", objectFit: "contain" }} />
-              </div>
-              <div style={{ padding: "12px 18px", borderRadius: "20px", background: "rgba(255,255,255,0.08)", display: "flex", gap: "6px" }}>
-                <div style={{ width: "8px", height: "8px", borderRadius: "4px", background: "rgba(255,255,255,0.5)", animation: "typing 1.4s infinite ease-in-out" }}></div>
-                <div style={{ width: "8px", height: "8px", borderRadius: "4px", background: "rgba(255,255,255,0.5)", animation: "typing 1.4s infinite ease-in-out", animationDelay: "0.2s" }}></div>
-                <div style={{ width: "8px", height: "8px", borderRadius: "4px", background: "rgba(255,255,255,0.5)", animation: "typing 1.4s infinite ease-in-out", animationDelay: "0.4s" }}></div>
-              </div>
-            </div>
-          )}
+          {loading && <TypingIndicator />}
           <div ref={messagesEndRef} />
         </div>
 
+        <AttachmentPreview />
+        
         <div style={fullPageInputStyle}>
+          <input type="file" ref={fileInputRef} onChange={handleFileAttach} multiple style={{ display: "none" }} />
+          <button onClick={() => fileInputRef.current?.click()} style={fullPageMicStyle(false)} title="Attach file">
+            <FiPaperclip size={20} />
+          </button>
           <button 
             onClick={isListening ? stopVoiceInput : startVoiceInput} 
             style={fullPageMicStyle(isListening)}
@@ -255,17 +438,29 @@ export default function ZucaAIAssistant({ user, onClose, isOpen, isFullPage, onB
             value={input} 
             onChange={(e) => setInput(e.target.value)} 
             onKeyPress={handleKeyPress} 
-            placeholder="Ask me anything... (Example: What do I owe? Find Amazing Grace)" 
+            placeholder="Ask me anything... Try 'Open Gallery' or 'Show lyrics for Amazing Grace'" 
             style={fullPageTextareaStyle}
             rows={1}
           />
           <button 
             onClick={sendMessage} 
-            disabled={loading || !input.trim()} 
+            disabled={loading || (!input.trim() && attachments.length === 0)} 
             style={fullPageSendStyle}
           >
             <FiSend size={20} />
           </button>
+        </div>
+        
+        <div style={{ padding: "8px 24px 16px", display: "flex", gap: "8px", flexWrap: "wrap", borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+          {quickActions.map((action, idx) => (
+            <button key={idx} onClick={() => setInput(action.action)} style={{ 
+              padding: "6px 12px", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.1)", 
+              borderRadius: "20px", color: "rgba(255,255,255,0.8)", fontSize: "12px", cursor: "pointer",
+              display: "flex", alignItems: "center", gap: "6px"
+            }}>
+              {action.emoji} {action.label}
+            </button>
+          ))}
         </div>
       </div>
     );
@@ -286,6 +481,9 @@ export default function ZucaAIAssistant({ user, onClose, isOpen, isFullPage, onB
           <button onClick={() => window.dispatchEvent(new CustomEvent('openAIFullPage'))} style={iconButtonStyle} title="Expand">
             <FiMaximize2 size={14} />
           </button>
+          <button onClick={exportChat} style={iconButtonStyle} title="Export chat">
+            <FiDownload size={14} />
+          </button>
           <button onClick={clearChat} style={iconButtonStyle} title="Clear chat">
             <FiTrash size={14} />
           </button>
@@ -297,32 +495,19 @@ export default function ZucaAIAssistant({ user, onClose, isOpen, isFullPage, onB
 
       <div style={widgetMessagesStyle}>
         {messages.map((msg) => (
-          <div key={msg.id} style={{ display: "flex", gap: "10px", flexDirection: msg.role === "user" ? "row-reverse" : "row", alignItems: "flex-start", marginBottom: "12px" }}>
-            <div style={{ width: "32px", height: "32px", borderRadius: "50%", background: msg.role === "user" ? "linear-gradient(135deg, #10b981, #059669)" : "linear-gradient(135deg, #8b5cf6, #6366f1)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "14px", flexShrink: 0 }}>
-              {msg.role === "user" ? "👤" : <img src={logoImg} alt="ZUCA" style={{ width: "26px", height: "26px", borderRadius: "50%", objectFit: "contain" }} />}
-            </div>
-            <div style={{ maxWidth: "75%", padding: "10px 14px", borderRadius: "16px", background: msg.role === "user" ? "rgba(16,185,129,0.15)" : "rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.9)", fontSize: "13px", lineHeight: "1.5" }}>
-              <div style={{ whiteSpace: "pre-wrap" }}>{formatContent(msg.content)}</div>
-              <div style={{ fontSize: "9px", color: "rgba(255,255,255,0.4)", marginTop: "4px", textAlign: "right" }}>{formatTime(msg.timestamp)}</div>
-            </div>
-          </div>
+          <MessageBubble key={msg.id} msg={msg} isUser={msg.role === "user"} />
         ))}
-        {loading && (
-          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-            <div style={{ width: "32px", height: "32px", borderRadius: "50%", background: "linear-gradient(135deg, #8b5cf6, #6366f1)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <img src={logoImg} alt="ZUCA" style={{ width: "26px", height: "26px", borderRadius: "50%", objectFit: "contain" }} />
-            </div>
-            <div style={{ padding: "10px 14px", borderRadius: "16px", background: "rgba(255,255,255,0.08)", display: "flex", gap: "5px" }}>
-              <div style={{ width: "6px", height: "6px", borderRadius: "3px", background: "rgba(255,255,255,0.5)", animation: "typing 1.4s infinite ease-in-out" }}></div>
-              <div style={{ width: "6px", height: "6px", borderRadius: "3px", background: "rgba(255,255,255,0.5)", animation: "typing 1.4s infinite ease-in-out", animationDelay: "0.2s" }}></div>
-              <div style={{ width: "6px", height: "6px", borderRadius: "3px", background: "rgba(255,255,255,0.5)", animation: "typing 1.4s infinite ease-in-out", animationDelay: "0.4s" }}></div>
-            </div>
-          </div>
-        )}
+        {loading && <TypingIndicator />}
         <div ref={messagesEndRef} />
       </div>
 
+      <AttachmentPreview />
+
       <div style={widgetInputStyle}>
+        <input type="file" ref={fileInputRef} onChange={handleFileAttach} multiple style={{ display: "none" }} />
+        <button onClick={() => fileInputRef.current?.click()} style={widgetMicStyle(false)} title="Attach">
+          <FiPaperclip size={14} />
+        </button>
         <button onClick={isListening ? stopVoiceInput : startVoiceInput} style={widgetMicStyle(isListening)}>
           {isListening ? <FiMicOff size={14} /> : <FiMic size={14} />}
         </button>
@@ -330,31 +515,31 @@ export default function ZucaAIAssistant({ user, onClose, isOpen, isFullPage, onB
           value={input} 
           onChange={(e) => setInput(e.target.value)} 
           onKeyPress={handleKeyPress} 
-          placeholder="Ask me anything..." 
+          placeholder="Ask me anything... Try 'Open Gallery'" 
           style={widgetTextareaStyle}
           rows={1}
         />
-        <button onClick={sendMessage} disabled={loading || !input.trim()} style={widgetSendStyle}>
+        <button onClick={sendMessage} disabled={loading || (!input.trim() && attachments.length === 0)} style={widgetSendStyle}>
           <FiSend size={14} />
         </button>
       </div>
 
       <div style={widgetSuggestionsStyle}>
-        <button onClick={() => setInput("What do I owe?")} style={suggestionBtnStyle}>💰 My pledges</button>
-        <button onClick={() => setInput("Find Amazing Grace")} style={suggestionBtnStyle}>🎵 Find hymn</button>
-        <button onClick={() => setInput("Tell everyone mass is at 10am tomorrow")} style={suggestionBtnStyle}>💬 Send to chat</button>
-        <button onClick={() => setInput("Who am I?")} style={suggestionBtnStyle}>👤 My profile</button>
-        <button onClick={() => setInput("I want to give 5000")} style={suggestionBtnStyle}>💸 Make pledge</button>
-        <button onClick={() => setInput("What campaigns are available?")} style={suggestionBtnStyle}>📋 Campaigns</button>
+        {quickActions.slice(0, 4).map((action, idx) => (
+          <button key={idx} onClick={() => setInput(action.action)} style={suggestionBtnStyle}>
+            {action.emoji} {action.label}
+          </button>
+        ))}
       </div>
     </div>
   );
 }
 
 // ==================== STYLES ====================
+
 const fullPageContainerStyle = {
   position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
-  background: "linear-gradient(135deg, #1a1a2e, #16213e)", zIndex: 20000,
+  background: "linear-gradient(135deg, #1a1a2e, #16213e)", zIndex: 99999999999999,
   display: "flex", flexDirection: "column", overflow: "hidden"
 };
 
@@ -372,7 +557,7 @@ const backButtonStyle = {
 
 const fullPageTitleStyle = { display: "flex", alignItems: "center", gap: "12px" };
 const fullPageLogoStyle = { width: "40px", height: "40px", borderRadius: "50%", background: "white", padding: "6px", objectFit: "contain" };
-const closeButtonStyle = { width: "40px", height: "40px", borderRadius: "20px", background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", fontSize: "18px" };
+const closeButtonStyle = { width: "40px", height: "40px", borderRadius: "20px", background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", fontSize: "18px", display: "flex", alignItems: "center", justifyContent: "center" };
 const fullPageMessagesStyle = { flex: 1, overflowY: "auto", padding: "24px" };
 const fullPageInputStyle = { padding: "20px 24px", borderTop: "1px solid rgba(255,255,255,0.1)", display: "flex", gap: "12px", alignItems: "flex-end", flexShrink: 0 };
 const fullPageMicStyle = (isListening) => ({ width: "44px", height: "44px", borderRadius: "22px", background: isListening ? "rgba(239,68,68,0.2)" : "rgba(255,255,255,0.1)", border: isListening ? "1px solid #ef4444" : "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" });
@@ -382,7 +567,7 @@ const fullPageSendStyle = { width: "44px", height: "44px", borderRadius: "22px",
 const widgetContainerStyle = {
   position: "fixed", bottom: "20px", right: "20px", width: "380px", height: "550px",
   background: "linear-gradient(135deg, #1a1a2e, #16213e)", borderRadius: "20px",
-  boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)", zIndex: 10000,
+  boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)", zIndex: 9999999999,
   display: "flex", flexDirection: "column", overflow: "hidden", border: "1px solid rgba(255,255,255,0.1)"
 };
 
@@ -401,14 +586,20 @@ const widgetTextareaStyle = { flex: 1, padding: "8px 12px", background: "rgba(25
 const widgetSendStyle = { width: "32px", height: "32px", borderRadius: "16px", background: "linear-gradient(135deg, #8b5cf6, #6366f1)", border: "none", color: "white", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" };
 
 const widgetSuggestionsStyle = { padding: "8px 12px", borderTop: "1px solid rgba(255,255,255,0.05)", display: "flex", flexWrap: "wrap", gap: "6px", flexShrink: 0 };
-const suggestionBtnStyle = { padding: "4px 10px", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "16px", color: "rgba(255,255,255,0.7)", fontSize: "11px", cursor: "pointer" };
+const suggestionBtnStyle = { padding: "4px 10px", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "16px", color: "rgba(255,255,255,0.7)", fontSize: "11px", cursor: "pointer", display: "flex", alignItems: "center", gap: "4px" };
 
 // Add CSS animation
 const styleSheet = document.createElement("style");
 styleSheet.textContent = `
-  @keyframes typing {
-    0%, 60%, 100% { transform: translateY(0); }
-    30% { transform: translateY(-8px); }
+  @keyframes typingWave {
+    0%, 60%, 100% {
+      transform: translateY(0);
+      opacity: 0.4;
+    }
+    30% {
+      transform: translateY(-10px);
+      opacity: 1;
+    }
   }
 `;
 if (!document.querySelector("#ai-typing-animation")) {
