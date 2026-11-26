@@ -7,7 +7,7 @@ import logoImg from "../assets/zuca-logo.png";
 import { 
   FiSend, FiX, FiMinimize2, FiMaximize2, 
   FiTrash, FiMic, FiMicOff, FiCopy, FiCheck,
-  FiDownload, FiPaperclip, FiArrowLeft
+  FiDownload, FiPaperclip, FiArrowLeft, FiShare2
 } from "react-icons/fi";
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -158,19 +158,20 @@ export default function ZucaAIAssistant({ user, onClose, isOpen, isFullPage, onB
       setMessages([{
         id: Date.now(),
         role: "assistant",
-        content: `👋 Hello **${user?.fullName?.split(" ")[0] || "there"}**! I'm your ZUCA AI Assistant.
+        content: `Welcome, **${user?.fullName?.split(" ")[0] || "Member"}**.
 
-I can help you with:
-- 📸 Gallery & Media
-- 🎵 Hymn Book & Lyrics
-- 💰 Pledges & Contributions
-- ⛪ Mass Programs & Schedules
-- 📅 Liturgical Calendar
-- 🔔 Notifications
-- 🏠 Jumuia Groups
-- 💬 Chat & Messages
+I am the Zetech University Catholic Action AI Assistant. I can help you access information and services available through the ZUCA Portal, including:
 
-Just type what you need, or try one of the quick actions below!`,
+- Gallery and media
+- Hymns and lyrics
+- Pledges and contributions
+- Mass programmes and schedules
+- Liturgical calendar
+- Notifications
+- Jumuia groups
+- Chat and messages
+
+Enter your question below or select one of the suggested actions.`,
         timestamp: new Date()
       }]);
     }
@@ -301,6 +302,34 @@ Just type what you need, or try one of the quick actions below!`,
     }
   }, [input, attachments, loading, conversationId]);
 
+  // Share the dedicated AI page, never the current member session or chat history.
+  const handleShareAssistant = async () => {
+    const shareUrl = `${window.location.origin}/ai`;
+    const shareText = "Access the Zetech University Catholic Action AI Assistant. Sign in with your ZUCA member account to continue.";
+
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: "ZUCA AI Assistant",
+          text: shareText,
+          url: shareUrl
+        });
+      } else {
+        const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`;
+        window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch (error) {
+      if (error?.name !== "AbortError") {
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+          alert("The ZUCA AI link has been copied. You can now share it with another member.");
+        } catch {
+          window.prompt("Copy the ZUCA AI link:", shareUrl);
+        }
+      }
+    }
+  };
+
   const clearChat = () => {
     const token = localStorage.getItem("token");
     axios.post(`${BASE_URL}/api/deepseek/clear-conversation`, {}, {
@@ -311,7 +340,7 @@ Just type what you need, or try one of the quick actions below!`,
     setMessages([{
       id: Date.now(),
       role: "assistant",
-      content: `👋 Hi again! I'm your ZUCA AI Assistant. What would you like to know?`,
+      content: `Welcome back. I am the Zetech University Catholic Action AI Assistant. How may I assist you?`,
       timestamp: new Date()
     }]);
     localStorage.removeItem('zuca_ai_history');
@@ -356,11 +385,11 @@ Just type what you need, or try one of the quick actions below!`,
   const handleBack = () => { if (onBack) onBack(); else setLocalFullPage(false); };
 
   const quickActions = [
-    { icon: "📸", label: "Gallery" },
-    { icon: "🎵", label: "Hymns" },
-    { icon: "💰", label: "Pledges" },
-    { icon: "⛪", label: "Mass" },
-    { icon: "📅", label: "Calendar" },
+    { label: "Gallery" },
+    { label: "Hymns" },
+    { label: "Pledges" },
+    { label: "Mass programmes" },
+    { label: "Liturgical calendar" },
   ];
 
   // ==========================================
@@ -385,6 +414,9 @@ Just type what you need, or try one of the quick actions below!`,
             </div>
           </div>
           <div style={{ display: "flex", gap: "8px" }}>
+            <button onClick={handleShareAssistant} style={iconBtnStyle} title="Share ZUCA AI">
+              <FiShare2 size={18} />
+            </button>
             <button onClick={exportChat} style={iconBtnStyle} title="Export chat">
               <FiDownload size={18} />
             </button>
@@ -454,7 +486,6 @@ Just type what you need, or try one of the quick actions below!`,
               onClick={() => setInput(`Take me to ${action.label}`)} 
               style={quickActionBtnStyle}
             >
-              <span>{action.icon}</span>
               <span>{action.label}</span>
             </button>
           ))}
@@ -499,10 +530,13 @@ Just type what you need, or try one of the quick actions below!`,
           </div>
           <div>
             <h3 style={widgetTitleStyle}>ZUCA AI</h3>
-            <p style={widgetStatusStyle}>● Online</p>
+            <p style={widgetStatusStyle}>Online</p>
           </div>
         </div>
         <div style={widgetHeaderActionsStyle}>
+          <button onClick={handleShareAssistant} style={widgetIconBtnStyle} title="Share ZUCA AI">
+            <FiShare2 size={14} />
+          </button>
           <button onClick={openFullPage} style={widgetIconBtnStyle} title="Full Screen">
             <FiMaximize2 size={14} />
           </button>
@@ -579,7 +613,6 @@ Just type what you need, or try one of the quick actions below!`,
             onClick={() => setInput(`Take me to ${action.label}`)} 
             style={widgetQuickBtnStyle}
           >
-            <span style={{ fontSize: '14px' }}>{action.icon}</span>
             <span>{action.label}</span>
           </button>
         ))}
@@ -667,8 +700,11 @@ const MessageBubble = ({ msg, isUser, isFullPage, userAvatar, userInitial, copie
           alignItems: "center" 
         }}>
           <span>{msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-          <button 
-            onClick={() => handleCopy(msg.content, msg.id)} 
+          <button
+            type="button"
+            aria-label="Copy message"
+            title="Copy message"
+            onClick={() => handleCopy(msg.content, msg.id)}
             style={{ 
               background: "transparent", 
               border: "none", 
@@ -746,7 +782,7 @@ const AttachmentPreviewComponent = ({ attachments, removeAttachment, isFullPage 
           border: "1px solid #e2e8f0",
           color: "#475569",
         }}>
-          📎 {att.name.length > 20 ? att.name.substring(0, 20) + '...' : att.name}
+          {att.name.length > 20 ? att.name.substring(0, 20) + '...' : att.name}
           <button 
             onClick={() => removeAttachment(att.id)} 
             style={{ 

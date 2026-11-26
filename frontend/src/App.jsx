@@ -734,6 +734,25 @@ function AppContent() {
           <Route path="/scan/:token" element={<ScanPage />} />
           <Route path="/profile" element={<ProfilePage />} />
 
+
+{/* ================= SHAREABLE ZUCA AI ================= */}
+<Route
+  path="/ai"
+  element={
+    <ProtectedRoute>
+      <ZucaAIAssistant
+        user={currentUser || JSON.parse(localStorage.getItem("user") || "null")}
+        isOpen={true}
+        isFullPage={true}
+        onClose={() => navigate("/dashboard")}
+        onBack={() => navigate("/dashboard")}
+        navigate={navigate}
+      />
+    </ProtectedRoute>
+  }
+/>
+
+
           {/* ================= MEMBER PORTAL ================= */}
           <Route
             element={
