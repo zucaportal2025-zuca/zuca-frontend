@@ -825,7 +825,7 @@ function ProfileSettings({ user, onUserUpdate }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const [showPasswordFields, setShowPasswordFields] = useState(false);
+ 
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -1139,76 +1139,83 @@ function ProfileSettings({ user, onUserUpdate }) {
   };
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError("");
-    setSuccess("");
+  e.preventDefault();
+  setError("");
+  setSuccess("");
 
-    if (!formData.fullName.trim()) {
-      setError("Full name is required.");
+  if (!formData.fullName.trim()) {
+    setError("Full name is required.");
+    return;
+  }
+  if (!formData.email.trim() || !formData.email.includes("@")) {
+    setError("Please enter a valid email.");
+    return;
+  }
+
+  const wantsPasswordChange =
+    formData.currentPassword.trim() ||
+    formData.newPassword.trim() ||
+    formData.confirmPassword.trim();
+
+  if (wantsPasswordChange) {
+    if (!formData.currentPassword) {
+      setError("Current password is required.");
       return;
     }
-    if (!formData.email.trim() || !formData.email.includes("@")) {
-      setError("Please enter a valid email.");
+    if (formData.newPassword.length < 6) {
+      setError("Password must be at least 6 characters.");
       return;
     }
-    if (showPasswordFields) {
-      if (!formData.currentPassword) {
-        setError("Current password is required.");
-        return;
-      }
-      if (formData.newPassword.length < 6) {
-        setError("Password must be at least 6 characters.");
-        return;
-      }
-      if (formData.newPassword !== formData.confirmPassword) {
-        setError("Passwords don't match.");
-        return;
-      }
+    if (formData.newPassword !== formData.confirmPassword) {
+      setError("Passwords don't match.");
+      return;
+    }
+  }
+
+  setLoading(true);
+
+  try {
+    const token = localStorage.getItem("token");
+
+    const data = {
+      fullName: formData.fullName,
+      email: formData.email,
+      phone: formData.phone,
+      admissionNumber: formData.admissionNumber,
+    };
+
+    if (wantsPasswordChange) {
+      data.currentPassword = formData.currentPassword;
+      data.newPassword = formData.newPassword;
     }
 
-    setLoading(true);
+    const res = await axios.put(`${BASE_URL}/api/users/profile`, data, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
 
-    try {
-      const token = localStorage.getItem("token");
-      const data = {
-        fullName: formData.fullName,
-        email: formData.email,
-        phone: formData.phone,
-        admissionNumber: formData.admissionNumber,
-      };
-      if (showPasswordFields) {
-        data.currentPassword = formData.currentPassword;
-        data.newPassword = formData.newPassword;
-      }
+    const mergedUser = { ...user, ...res.data.user };
+    localStorage.setItem("user", JSON.stringify(mergedUser));
+    if (onUserUpdate) onUserUpdate(mergedUser);
 
-      const res = await axios.put(`${BASE_URL}/api/users/profile`, data, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      localStorage.setItem("user", JSON.stringify(res.data.user));
-      if (onUserUpdate) onUserUpdate(res.data.user);
-
-      setSuccess("Profile updated!");
-      setFormData((prev) => ({
-        ...prev,
-        currentPassword: "",
-        newPassword: "",
-        confirmPassword: "",
-      }));
-      setShowPasswordFields(false);
-      setTimeout(() => setSuccess(""), 2000);
-    } catch (err) {
-      console.error("Profile update error:", err);
-      setError(
-        err.response?.data?.error ||
-          err.response?.data?.message ||
-          "Update failed."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
+    setSuccess(wantsPasswordChange ? "Password updated!" : "Profile updated!");
+    setFormData((prev) => ({
+      ...prev,
+      currentPassword: "",
+      newPassword: "",
+      confirmPassword: "",
+    }));
+    setTimeout(() => setSuccess(""), 2500);
+  } catch (err) {
+    console.error("Profile update error:", err);
+    setError(
+      err.response?.data?.error ||
+        err.response?.data?.message ||
+        "Update failed."
+    );
+  } finally {
+    setLoading(false);
+  }
+};
   const handleDeleteAccount = async () => {
     if (deleteCountdown > 0 || deleting) return;
     setDeleting(true);
