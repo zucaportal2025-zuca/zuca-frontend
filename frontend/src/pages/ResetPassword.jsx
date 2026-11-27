@@ -318,7 +318,7 @@ function ResetPassword() {
               <div>
                 <span className="form-eyebrow">PASSWORD RESET</span>
                 <h2>Reset your password</h2>
-                <p>Enter the verification code sent to your email</p>
+                <p>Enter the verification code sent to your email and WhatsApp</p>
               </div>
             </div>
 

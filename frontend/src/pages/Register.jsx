@@ -1290,11 +1290,11 @@ function Register() {
               </div>
 
               <span className="verification-eyebrow">
-                EMAIL VERIFICATION
+                VERIFY YOUR ACCOUNT
               </span>
 
               <h2>
-                Check your inbox
+                Check your email and WhatsApp
               </h2>
 
               <p className="verification-description">
@@ -1307,10 +1307,9 @@ function Register() {
               </strong>
 
               <p className="verification-help">
-                Enter the code below to
-                activate your account. If you
-                don't see the email, check your
-                <strong> spam folder</strong>.
+                The same code was also sent to your <strong>WhatsApp</strong>.
+                Enter whichever arrives first. If you don't see the email,
+                check your <strong>spam folder</strong>.
               </p>
 
               {/* CODE */}
