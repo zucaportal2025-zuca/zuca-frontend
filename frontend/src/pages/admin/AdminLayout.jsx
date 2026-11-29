@@ -1,79 +1,83 @@
 // frontend/src/layouts/AdminLayout.jsx
-import { Outlet, NavLink, useNavigate } from "react-router-dom";
+import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import io from "socket.io-client";
 import {
   FiMessageSquare, FiBell, FiUsers, FiCalendar,
-  FiLogOut, FiMenu, FiX,
+  FiLogOut, FiMenu, FiX, FiChevronLeft, FiChevronRight,
 } from "react-icons/fi";
 import {
   FaYoutube, FaUser, FaComments, FaUserTie, FaImages,
   FaHandHoldingHeart, FaPrayingHands, FaFileAlt, FaShieldAlt,
   FaBookReader, FaUniversity, FaCogs, FaWhatsapp, FaMusic,
-  FaPray, FaMailBulk,
-  FaClock,
-  FaAdversal,
-  FaBirthdayCake,
-  FaExclamationTriangle,
-  FaRegistered,
-  FaChartLine,
+  FaPray, FaMailBulk, FaClock, FaAdversal, FaBirthdayCake,
+  FaExclamationTriangle, FaRegistered, FaChartLine,
 } from "react-icons/fa";
 import logoImg from "../../assets/zuca-logo.png";
 import BASE_URL from "../../api";
 import badgeManager from "../../utils/badgeManager";
 
+const SIDEBAR_FULL = 256;
+const SIDEBAR_RAIL_DESKTOP = 56;
+const SIDEBAR_RAIL_MOBILE = 46;
+const TABLET_BREAK = 1024;
+const MOBILE_BREAK = 768;
+
 export default function AdminLayout() {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const [viewport, setViewport] = useState(() => getViewport());
   const [menuOpen, setMenuOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const w = window.innerWidth;
+    if (w >= TABLET_BREAK) return false;
+    const saved = localStorage.getItem("admin_sidebar_collapsed");
+    return saved === "0" ? false : true;
+  });
+
   const [notifications, setNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
-  const [user, setUser] = useState(JSON.parse(localStorage.getItem("user") || "{}"));
+  const [user] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; }
+  });
   const [onlineMembers, setOnlineMembers] = useState(0);
   const [sidebarShadow, setSidebarShadow] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const notificationRef = useRef(null);
-  const scrollContainerRef = useRef(null);
-  const sidebarRef = useRef(null);
   const [messengerUnreadCount, setMessengerUnreadCount] = useState(0);
 
+  const notificationRef = useRef(null);
+  const scrollContainerRef = useRef(null);
+
   useEffect(() => {
-    const handleResize = () => {
-      const mobile = window.innerWidth < 768;
-      setIsMobile(mobile);
-      if (!mobile) setMenuOpen(false);
+    const onResize = () => {
+      const vp = getViewport();
+      setViewport(vp);
+      if (vp === "mobile") setMenuOpen(false);
+      if (vp === "tablet") setCollapsed(true);
+      if (vp === "desktop") setCollapsed(false);
     };
-    window.addEventListener("resize", handleResize);
-    handleResize();
-    return () => window.removeEventListener("resize", handleResize);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, []);
 
   useEffect(() => {
-    const handleScroll = () => {
-      if (scrollContainerRef.current) {
-        setSidebarShadow(scrollContainerRef.current.scrollTop > 5);
-      }
-    };
-    const container = scrollContainerRef.current;
-    container?.addEventListener("scroll", handleScroll);
-    return () => container?.removeEventListener("scroll", handleScroll);
-  }, []);
+    localStorage.setItem("admin_sidebar_collapsed", collapsed ? "1" : "0");
+  }, [collapsed]);
 
   useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (
-        isMobile &&
-        sidebarRef.current &&
-        !sidebarRef.current.contains(event.target) &&
-        !event.target.closest(".mobile-hamburger")
-      ) {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [isMobile]);
+    setMenuOpen(false);
+    setShowNotifications(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const onScroll = () => setSidebarShadow(el.scrollTop > 5);
+    el.addEventListener("scroll", onScroll);
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [collapsed, viewport]);
 
   useEffect(() => {
     const handler = (e) => {
@@ -88,11 +92,11 @@ export default function AdminLayout() {
   const fetchMessengerUnreadCount = useCallback(async () => {
     try {
       const token = localStorage.getItem("token");
-      const response = await fetch(`${BASE_URL}/api/messenger/unread/count`, {
+      const res = await fetch(`${BASE_URL}/api/messenger/unread/count`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.ok) {
-        const data = await response.json();
+      if (res.ok) {
+        const data = await res.json();
         setMessengerUnreadCount(data.totalUnread || 0);
       }
     } catch (err) {
@@ -102,20 +106,16 @@ export default function AdminLayout() {
 
   useEffect(() => {
     const socket = io(BASE_URL);
-
     socket.on("connect", () => {
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
-      if (user.id) socket.emit("join", user.id);
+      const u = JSON.parse(localStorage.getItem("user") || "{}");
+      if (u.id) socket.emit("join", u.id);
     });
-
     socket.on("new_notification", (notification) => {
       setNotifications((prev) => [notification, ...prev].slice(0, 20));
       if (badgeManager) badgeManager.increment();
     });
-
     socket.on("online_members", (data) => setOnlineMembers(data.count));
     socket.on("dm:new_message", () => fetchMessengerUnreadCount());
-
     return () => socket.disconnect();
   }, [fetchMessengerUnreadCount]);
 
@@ -123,30 +123,26 @@ export default function AdminLayout() {
     const fetchNotifications = async () => {
       try {
         const token = localStorage.getItem("token");
-        const user = JSON.parse(localStorage.getItem("user") || "{}");
-        if (!user.id) return;
-
-        const response = await fetch(`${BASE_URL}/api/notifications/${user.id}`, {
+        const u = JSON.parse(localStorage.getItem("user") || "{}");
+        if (!u.id) return;
+        const res = await fetch(`${BASE_URL}/api/notifications/${u.id}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
-
-        if (!response.ok) throw new Error("Failed to fetch");
-        const data = await response.json();
-        const allNotifications = Array.isArray(data) ? data : [];
-        const unreadOnly = allNotifications.filter((notif) => !notif.read);
-
-        const formattedNotifs = unreadOnly.slice(0, 20).map((notif) => ({
-          id: notif.id,
-          type: notif.type,
-          title: notif.title,
-          message: notif.message,
-          icon: getIconForType(notif.type),
-          read: notif.read || false,
-          createdAt: notif.createdAt,
-        }));
-
-        setNotifications(formattedNotifs);
-        if (badgeManager) badgeManager.updateBadgeCount(unreadOnly.length);
+        if (!res.ok) return;
+        const data = await res.json();
+        const unread = (Array.isArray(data) ? data : []).filter((n) => !n.read);
+        setNotifications(
+          unread.slice(0, 20).map((n) => ({
+            id: n.id,
+            type: n.type,
+            title: n.title,
+            message: n.message,
+            icon: iconForType(n.type),
+            read: n.read || false,
+            createdAt: n.createdAt,
+          }))
+        );
+        if (badgeManager) badgeManager.updateBadgeCount(unread.length);
       } catch (err) {
         console.error("Failed to fetch notifications:", err);
       }
@@ -155,21 +151,21 @@ export default function AdminLayout() {
     fetchMessengerUnreadCount();
   }, [fetchMessengerUnreadCount]);
 
-  const getIconForType = (type) => {
-    const icons = {
-      announcement: "📢",
-      pledge_approved: "✅",
-      payment_added: "💰",
-      new_pledge: "💳",
-      program: "⛪",
-      message: "💬",
-      media_comment: "💬",
-      contribution: "💰",
-      pledge_message: "💬",
-      executive_appointment: "👔",
-      executive_removed: "📋",
+  const iconForType = (type) => {
+    const map = {
+      announcement: <FiBell />,
+      pledge_approved: <FaHandHoldingHeart />,
+      payment_added: <FaUniversity />,
+      new_pledge: <FaHandHoldingHeart />,
+      program: <FaPrayingHands />,
+      message: <FaComments />,
+      media_comment: <FaComments />,
+      contribution: <FaHandHoldingHeart />,
+      pledge_message: <FaComments />,
+      executive_appointment: <FaUserTie />,
+      executive_removed: <FaUserTie />,
     };
-    return icons[type] || "🔔";
+    return map[type] || <FiBell />;
   };
 
   const handleLogout = () => {
@@ -186,78 +182,63 @@ export default function AdminLayout() {
   const markAllAsRead = async () => {
     try {
       const token = localStorage.getItem("token");
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
-      if (!user.id) return;
-
-      const response = await fetch(
-        `${BASE_URL}/api/notifications/${user.id}/read-all`,
-        {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        }
-      );
-
-      if (response.ok) {
+      const u = JSON.parse(localStorage.getItem("user") || "{}");
+      if (!u.id) return;
+      const res = await fetch(`${BASE_URL}/api/notifications/${u.id}/read-all`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
+      if (res.ok) {
         setNotifications([]);
-        badgeManager.updateBadgeCount(0);
+        if (badgeManager) badgeManager.updateBadgeCount(0);
       }
     } catch (err) {
       console.error("Failed to mark notifications as read:", err);
     }
   };
 
-  const markAsRead = async (notificationId) => {
+  const markAsRead = async (id) => {
     try {
       const token = localStorage.getItem("token");
-      const response = await fetch(
-        `${BASE_URL}/api/notifications/${notificationId}/read`,
-        {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        }
-      );
-
-      if (response.ok) {
-        setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
-        badgeManager.decrement();
+      const res = await fetch(`${BASE_URL}/api/notifications/${id}/read`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
+      if (res.ok) {
+        setNotifications((prev) => prev.filter((n) => n.id !== id));
+        if (badgeManager) badgeManager.decrement();
       }
     } catch (err) {
       console.error("Failed to mark notification as read:", err);
     }
   };
 
-  // ==================== SECTIONED NAVIGATION ====================
   const navSections = [
     {
       label: "Mains",
       items: [
         { label: "Home View", path: "", icon: <FaShieldAlt />, end: true },
-                { label: "Attendance", path: "attendance", icon: <FiUsers /> },
-                  { label: "Registration", path: "semesters", icon: <FaRegistered /> },
-                
-
-
+        { label: "Attendance", path: "attendance", icon: <FiUsers /> },
+        { label: "Registration", path: "semesters", icon: <FaRegistered /> },
         { label: "Feedback Management", path: "feedback", icon: <FaComments /> },
-       
-         { label: "Announcements", path: "announcements", icon: <FiBell /> },
+        { label: "Announcements", path: "announcements", icon: <FiBell /> },
       ],
     },
-
     {
-      label: "WhatsApp Management",
+      label: "WhatsApp",
       items: [
-         { label: "WhatsApp Bot", path: "whatsapp", icon: <FaWhatsapp color="green" /> },
+        { label: "WhatsApp Bot", path: "whatsapp", icon: <FaWhatsapp color="green" /> },
         { label: "WhatsApp Chat", path: "whatsapp-chat", icon: <FaWhatsapp color="green" /> },
-      ]
+      ],
     },
     {
-      label: "Member management",
+      label: "Members",
       items: [
         { label: "Members", path: "users", icon: <FiUsers /> },
         { label: "All Jumuias", path: "jumuia-management", icon: <FaPrayingHands /> },
@@ -265,11 +246,8 @@ export default function AdminLayout() {
         { label: "Role Management", path: "roles", icon: <FaUserTie /> },
       ],
     },
-
-    
-   
     {
-      label: "Z-Resources",
+      label: "Resources",
       items: [
         { label: "Mass Programs", path: "songs", icon: <FaFileAlt /> },
         { label: "Hymn Book", path: "hymns", icon: <FaMusic /> },
@@ -282,24 +260,23 @@ export default function AdminLayout() {
       label: "Tools",
       items: [
         { label: "Birthdays", path: "/admin/birthday", icon: <FaBirthdayCake /> },
-        { label: "Header Notice's", path: "/admin/ticker", icon: <FaExclamationTriangle /> },
+        { label: "Header Notices", path: "/admin/ticker", icon: <FaExclamationTriangle /> },
         { label: "Countdown Settings", path: "/admin/countdown-settings", icon: <FaClock /> },
         { label: "System Monitor", path: "/admin/health-centre", icon: <FaShieldAlt /> },
-        { label: "Adverts", path: "/admin/advertisements",icon: <FaAdversal/> },
+        { label: "Adverts", path: "/admin/advertisements", icon: <FaAdversal /> },
       ],
     },
     {
       label: "Finance",
       items: [
-        { label: "Treasury Report ", path: "/treasurer/reports", icon: <FaChartLine/>},
+        { label: "Treasury Report", path: "/treasurer/reports", icon: <FaChartLine /> },
         { label: "Contributions", path: "contributions", icon: <FaHandHoldingHeart /> },
         { label: "Bank Payments", path: "bank-payments", icon: <FaUniversity /> },
       ],
     },
     {
-      label: "Media & Comms",
+      label: "Media",
       items: [
-       
         { label: "Gallery", path: "media", icon: <FaImages /> },
         { label: "YouTube Analytics", path: "analytics", icon: <FaYoutube /> },
         { label: "Messenger", path: "messenger", icon: <FaComments />, badge: messengerUnreadCount },
@@ -315,54 +292,86 @@ export default function AdminLayout() {
     },
   ];
 
+  const isMobile = viewport === "mobile";
+  const isDesktopRail = collapsed && !isMobile;
+  const isMobileRail = isMobile && !menuOpen;
+
+  const sidebarWidth = isMobile
+    ? (menuOpen ? SIDEBAR_FULL : SIDEBAR_RAIL_MOBILE)
+    : (isDesktopRail ? SIDEBAR_RAIL_DESKTOP : SIDEBAR_FULL);
+
+  const mainOffset = isMobile
+    ? SIDEBAR_RAIL_MOBILE
+    : sidebarWidth;
+
+  const renderAsRail = isDesktopRail || isMobileRail;
+
   return (
-    <div style={containerStyle}>
+    <div className="al-root" style={{ "--sidebar-w": `${mainOffset}px` }}>
       <AnimatePresence>
         {isMobile && menuOpen && (
           <motion.div
+            className="al-backdrop"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            style={backdropStyle}
             onClick={() => setMenuOpen(false)}
           />
         )}
       </AnimatePresence>
 
       <motion.aside
-        ref={sidebarRef}
-        className="sidebar"
+        className={`al-sidebar ${isDesktopRail ? "is-rail" : ""} ${isMobile ? "is-mobile" : ""} ${isMobile ? (menuOpen ? "is-open" : "is-closed") : ""}`}
         initial={false}
-        animate={{ x: menuOpen ? 0 : isMobile ? "-100%" : 0 }}
-        transition={{ type: "spring", damping: 25, stiffness: 200 }}
-        style={sidebarStyle(sidebarCollapsed)}
+        animate={{ x: 0, width: sidebarWidth }}
+        transition={{ type: "spring", damping: 26, stiffness: 220 }}
       >
-        <div style={logoSection}>
-          <img src={logoImg} alt="ZUCA Logo" style={logoStyle} />
-          <div style={logoText}>
-            <h3 style={logoTitle}>ZETECH UNIVERSITY</h3>
-            <p style={logoSubtitle}>Catholic Action</p>
-          </div>
+        <div className="al-brand">
+          <img src={logoImg} alt="ZUCA" className="al-brand-img" />
+          {!renderAsRail && (
+            <div className="al-brand-text">
+              <h3>ZETECH UNIVERSITY</h3>
+              <p>Catholic Action</p>
+            </div>
+          )}
         </div>
 
-        <div ref={scrollContainerRef} style={navContainerStyle(sidebarShadow)}>
-          <nav style={navStyle}>
+        <div
+          ref={scrollContainerRef}
+          className={`al-nav-scroll ${sidebarShadow ? "has-shadow" : ""}`}
+        >
+          <nav className="al-nav">
             {navSections.map((section) => (
-              <div key={section.label} style={navSectionStyle}>
-                <div style={navSectionLabelStyle}>{section.label}</div>
+              <div key={section.label} className="al-nav-section">
+                {!renderAsRail && (
+                  <div className="al-nav-label">{section.label}</div>
+                )}
+                {renderAsRail && <div className="al-nav-divider" />}
                 {section.items.map((item) => (
                   <NavLink
                     key={item.path}
                     to={item.path}
                     end={item.end}
+                    title={renderAsRail ? item.label : undefined}
+                    className={({ isActive }) =>
+                      `al-nav-row ${isActive ? "is-active" : ""} ${renderAsRail ? "is-rail" : ""}`
+                    }
                     onClick={() => isMobile && setMenuOpen(false)}
-                    style={({ isActive }) => navRowStyle(isActive)}
                   >
-                    <span style={navRowIconStyle}>{item.icon}</span>
-                    <span style={navRowLabelStyle}>{item.label}</span>
-                    {item.badge > 0 && (
-                      <span style={navBadgeStyle}>
-                        {item.badge > 99 ? "99+" : item.badge}
+                    <span className="al-nav-icon">{item.icon}</span>
+                    {!renderAsRail && (
+                      <>
+                        <span className="al-nav-text">{item.label}</span>
+                        {item.badge > 0 && (
+                          <span className="al-nav-badge">
+                            {item.badge > 99 ? "99+" : item.badge}
+                          </span>
+                        )}
+                      </>
+                    )}
+                    {renderAsRail && item.badge > 0 && (
+                      <span className="al-nav-badge-rail">
+                        {item.badge > 9 ? "9+" : item.badge}
                       </span>
                     )}
                   </NavLink>
@@ -372,68 +381,52 @@ export default function AdminLayout() {
           </nav>
         </div>
 
-        <div style={sidebarFooterStyle}>
-          <div style={sidebarDividerStyle} />
-          <motion.button
+        <div className="al-footer">
+          <div className="al-footer-divider" />
+          <button
+            className="al-logout"
             onClick={handleLogout}
-            style={logoutButtonStyle}
-            whileHover={{
-              backgroundColor: "#f5f5f5",
-              color: "#0f0f0f",
-              borderColor: "#d4d4d4",
-            }}
-            whileTap={{ scale: 0.98 }}
+            title={renderAsRail ? "Sign out" : undefined}
           >
-            <FiLogOut style={logoutIconStyle} />
-            Sign Out
-          </motion.button>
+            <FiLogOut />
+            {!renderAsRail && <span>Sign Out</span>}
+          </button>
         </div>
       </motion.aside>
 
-      <main style={mainContentStyle(isMobile, sidebarCollapsed)}>
-        <motion.header
-          initial={{ y: -20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.1 }}
-          style={headerStyle}
-        >
-          <div style={headerLeftStyle}>
-            <motion.button
-              onClick={() => setMenuOpen(!menuOpen)}
-              style={hamburgerStyle}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              className="mobile-hamburger"
-              aria-label="Toggle menu"
-            >
-              {menuOpen ? <FiX size={18} /> : <FiMenu size={18} />}
-            </motion.button>
-
-            <button
-              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className="desktop-collapse-btn"
-              aria-label="Collapse sidebar"
-            >
-              {sidebarCollapsed ? <FiMenu size={16} /> : <FiX size={16} />}
-            </button>
-
-            <span style={pageTitleStyle}>ADMIN-{user?.fullName?.split(" ")[0] || "Admin"}</span>
+      <main className="al-main">
+        <header className="al-header">
+          <div className="al-header-left">
+            {isMobile ? (
+              <button
+                className="al-icon-btn"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-label="Toggle menu"
+              >
+                {menuOpen ? <FiX size={18} /> : <FiMenu size={18} />}
+              </button>
+            ) : (
+              <button
+                className="al-icon-btn"
+                onClick={() => setCollapsed((v) => !v)}
+                aria-label={isDesktopRail ? "Expand sidebar" : "Collapse sidebar"}
+              >
+                {isDesktopRail ? <FiChevronRight size={18} /> : <FiChevronLeft size={18} />}
+              </button>
+            )}
+            <span className="al-title">
+              ADMIN - {user?.fullName?.split(" ")[0] || "Admin"}
+            </span>
           </div>
 
-          <div style={headerRightStyle}>
+          <div className="al-header-right">
             <button
-              className="back-to-member-btn"
+              className="al-member-btn"
               onClick={async (e) => {
                 const btn = e.currentTarget;
                 const originalHTML = btn.innerHTML;
-
-                btn.innerHTML = `
-                  <span style="display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,0.3);border-top-color:white;border-radius:50%;animation:spin 0.6s linear infinite;margin-right:6px;"></span>
-                  Switching...
-                `;
-                btn.style.opacity = "0.7";
-                btn.style.pointerEvents = "none";
-
+                btn.innerHTML = `<span class="al-spin"></span><span class="al-btn-label">Switching...</span>`;
+                btn.disabled = true;
                 try {
                   const token = localStorage.getItem("token");
                   const res = await fetch(`${BASE_URL}/api/switch-role`, {
@@ -444,49 +437,44 @@ export default function AdminLayout() {
                     },
                     body: JSON.stringify({ targetRole: "member" }),
                   });
-
                   if (!res.ok) throw new Error("Failed");
-
                   const data = await res.json();
                   localStorage.setItem("token", data.token);
-                  const storedUser = JSON.parse(
-                    localStorage.getItem("user") || "{}"
-                  );
-                  storedUser.role = "member";
-                  localStorage.setItem("user", JSON.stringify(storedUser));
-
+                  const stored = JSON.parse(localStorage.getItem("user") || "{}");
+                  stored.role = "member";
+                  localStorage.setItem("user", JSON.stringify(stored));
                   window.location.href = "/dashboard";
                 } catch (err) {
                   btn.innerHTML = originalHTML;
-                  btn.style.opacity = "1";
-                  btn.style.pointerEvents = "auto";
+                  btn.disabled = false;
                   alert("Failed to switch back");
                 }
               }}
+              title="Switch to member view"
             >
-              <FaUser size={12} />  MEMBER
-              <span></span>
+              <FaUser size={13} />
+              <span className="al-btn-label">MEMBER</span>
             </button>
 
-            <button className="ai-assistant-btn" onClick={openAI} aria-label="AI Assistant">
-              <FiMessageSquare size={16} /> AI
-              <span></span>
+            <button className="al-ai-btn" onClick={openAI} title="AI Assistant">
+              <FiMessageSquare size={15} />
+              <span className="al-btn-label">AI</span>
             </button>
 
-            <div className="online-indicator">
-              <span className="online-dot"></span> 
-              <span className="online-label"></span> {onlineMembers} - Online
+            <div className="al-online" title={`${onlineMembers} online`}>
+              <span className="al-online-dot" />
+              <span className="al-online-label">{onlineMembers} Online</span>
             </div>
 
-            <div className="notification-container" ref={notificationRef}>
+            <div className="al-notif-wrap" ref={notificationRef}>
               <button
-                className="notification-btn"
-                onClick={() => setShowNotifications(!showNotifications)}
+                className="al-icon-btn"
+                onClick={() => setShowNotifications((v) => !v)}
                 aria-label="Notifications"
               >
                 <FiBell size={16} />
                 {notifications.length > 0 && (
-                  <span className="notification-badge">
+                  <span className="al-notif-badge">
                     {notifications.length > 99 ? "99+" : notifications.length}
                   </span>
                 )}
@@ -495,33 +483,33 @@ export default function AdminLayout() {
               <AnimatePresence>
                 {showNotifications && (
                   <motion.div
-                    className="notification-dropdown"
-                    initial={{ opacity: 0, y: -10 }}
+                    className="al-notif-panel"
+                    initial={{ opacity: 0, y: -8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
+                    exit={{ opacity: 0, y: -8 }}
                   >
-                    <div className="notification-header">
+                    <div className="al-notif-head">
                       <h3>Notifications</h3>
                       {notifications.length > 0 && (
-                        <button onClick={markAllAsRead}>Mark all as read</button>
+                        <button onClick={markAllAsRead}>Mark all read</button>
                       )}
                     </div>
-                    <div className="notification-list">
+                    <div className="al-notif-list">
                       {notifications.length === 0 ? (
-                        <div className="notification-empty">No new notifications</div>
+                        <div className="al-notif-empty">No new notifications</div>
                       ) : (
-                        notifications.map((notif) => (
+                        notifications.map((n) => (
                           <div
-                            key={notif.id}
-                            className="notification-item"
-                            onClick={() => markAsRead(notif.id)}
+                            key={n.id}
+                            className="al-notif-item"
+                            onClick={() => markAsRead(n.id)}
                           >
-                            <div className="notification-icon">{notif.icon}</div>
-                            <div className="notification-content">
-                              <div className="notification-title">{notif.title}</div>
-                              <div className="notification-message">{notif.message}</div>
-                              <div className="notification-time">
-                                {new Date(notif.createdAt).toLocaleTimeString()}
+                            <div className="al-notif-icon">{n.icon}</div>
+                            <div className="al-notif-body">
+                              <div className="al-notif-title">{n.title}</div>
+                              <div className="al-notif-msg">{n.message}</div>
+                              <div className="al-notif-time">
+                                {new Date(n.createdAt).toLocaleTimeString()}
                               </div>
                             </div>
                           </div>
@@ -533,535 +521,331 @@ export default function AdminLayout() {
               </AnimatePresence>
             </div>
 
-            <div className="admin-profile">
-              <img src={logoImg} alt="ZUCA" className="admin-avatar" />
+            <div className="al-avatar-wrap">
+              <img src={logoImg} alt="ZUCA" className="al-avatar" />
             </div>
           </div>
-        </motion.header>
+        </header>
 
-        <div style={contentWrapperStyle}>
+        <div className="al-content">
           <Outlet />
         </div>
       </main>
 
-      <style>{`
-        * {
-          margin: 0;
-          padding: 0;
-          box-sizing: border-box;
-        }
-
-        html, body, #root {
-          height: 100%;
-          width: 100%;
-          overflow: hidden;
-        }
-
-        body {
-          font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-          background: #fafafa;
-          -webkit-font-smoothing: antialiased;
-          -moz-osx-font-smoothing: grayscale;
-        }
-
-        /* ---------- Mobile / Desktop helpers ---------- */
-        .mobile-hamburger { display: none !important; }
-        @media (max-width: 768px) {
-          .mobile-hamburger { display: flex !important; }
-          .desktop-collapse-btn { display: none !important; }
-        }
-
-        .desktop-collapse-btn {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 32px;
-          height: 32px;
-          background: transparent;
-          border: 1px solid #e5e5e5;
-          border-radius: 8px;
-          cursor: pointer;
-          color: #525252;
-          transition: all 0.15s ease;
-        }
-        .desktop-collapse-btn:hover {
-          background: #f5f5f5;
-          color: #0f0f0f;
-        }
-
-        /* ---------- Sidebar nav hover & active ---------- */
-        .sidebar nav a { transition: background 0.15s ease, color 0.15s ease; }
-        .sidebar nav a:hover { background: #f5f5f5; }
-        .sidebar nav a[aria-current="page"]::before {
-          content: "";
-          position: absolute;
-          left: -12px;
-          top: 8px;
-          bottom: 8px;
-          width: 3px;
-          border-radius: 0 3px 3px 0;
-          background: #0f0f0f;
-        }
-
-        /* ---------- Sidebar scrollbar ---------- */
-        .sidebar div::-webkit-scrollbar { width: 6px; }
-        .sidebar div::-webkit-scrollbar-track { background: transparent; }
-        .sidebar div::-webkit-scrollbar-thumb {
-          background: #e5e5e5;
-          border-radius: 10px;
-        }
-        .sidebar div::-webkit-scrollbar-thumb:hover { background: #d4d4d4; }
-
-        /* ---------- Header buttons ---------- */
-        .ai-assistant-btn {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          padding: 6px 12px;
-          background: #0f0f0f;
-          border: none;
-          border-radius: 8px;
-          color: #ffffff;
-          font-weight: 600;
-          cursor: pointer;
-          font-size: 12px;
-          transition: background 0.15s ease;
-        }
-        .ai-assistant-btn:hover { background: #262626; }
-
-        .back-to-member-btn {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          padding: 6px 12px;
-          background: #ffffff;
-          color: #0f0f0f;
-          border: 1px solid #d4d4d4;
-          border-radius: 8px;
-          font-size: 12px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: all 0.15s ease;
-          white-space: nowrap;
-        }
-        .back-to-member-btn:hover { background: #f5f5f5; }
-        .back-to-member-btn:active { transform: scale(0.97); opacity: 0.9; }
-
-        .online-indicator {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          padding: 5px 10px;
-          background: #fafafa;
-          border-radius: 999px;
-          border: 1px solid #e5e5e5;
-          font-size: 12px;
-          color: #525252;
-          font-weight: 500;
-        }
-
-        .online-dot {
-          width: 7px;
-          height: 7px;
-          background: #00ff00;
-          border-radius: 50%;
-          box-shadow: 0 0 0 0 rgba(163, 163, 163, 0.5);
-          animation: pulse 2s infinite;
-        }
-
-        .notification-container { position: relative; }
-
-        .notification-btn {
-          width: 34px;
-          height: 34px;
-          background: transparent;
-          border: 1px solid #e5e5e5;
-          border-radius: 8px;
-          cursor: pointer;
-          position: relative;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: #525252;
-          transition: all 0.15s ease;
-        }
-        .notification-btn:hover { background: #f5f5f5; color: #0f0f0f; }
-
-        .notification-badge {
-          position: absolute;
-          top: -5px;
-          right: -5px;
-          background: #0f0f0f;
-          color: white;
-          font-size: 9px;
-          font-weight: 700;
-          min-width: 16px;
-          height: 16px;
-          padding: 0 4px;
-          border-radius: 999px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border: 2px solid #ffffff;
-        }
-
-        .notification-dropdown {
-          position: absolute;
-          top: 44px;
-          right: 0;
-          width: 360px;
-          max-width: calc(100vw - 20px);
-          background: white;
-          border-radius: 12px;
-          box-shadow: 0 10px 25px -5px rgba(15, 15, 15, 0.12), 0 8px 10px -6px rgba(15, 15, 15, 0.06);
-          border: 1px solid #e5e5e5;
-          z-index: 9999;
-          overflow: hidden;
-        }
-
-        .notification-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 12px 16px;
-          background: #ffffff;
-          border-bottom: 1px solid #f5f5f5;
-        }
-        .notification-header h3 { font-size: 13px; margin: 0; color: #0f0f0f; font-weight: 600; }
-        .notification-header button {
-          background: none;
-          border: none;
-          color: #525252;
-          font-size: 11px;
-          font-weight: 600;
-          cursor: pointer;
-        }
-        .notification-header button:hover { color: #0f0f0f; }
-
-        .notification-list { max-height: 400px; overflow-y: auto; }
-        .notification-empty { padding: 32px; text-align: center; color: #a3a3a3; font-size: 13px; }
-
-        .notification-item {
-          display: flex;
-          gap: 12px;
-          padding: 12px 16px;
-          border-bottom: 1px solid #f5f5f5;
-          cursor: pointer;
-          transition: background 0.12s ease;
-        }
-        .notification-item:hover { background: #fafafa; }
-        .notification-item:last-child { border-bottom: none; }
-
-        .notification-icon {
-          width: 32px;
-          height: 32px;
-          background: #f5f5f5;
-          border-radius: 8px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-          font-size: 14px;
-        }
-        .notification-content { flex: 1; min-width: 0; }
-        .notification-title { font-size: 13px; font-weight: 600; color: #0f0f0f; }
-        .notification-message {
-          font-size: 12px;
-          color: #737373;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          display: -webkit-box;
-          -webkit-line-clamp: 2;
-          -webkit-box-orient: vertical;
-        }
-        .notification-time { font-size: 10px; color: #a3a3a3; margin-top: 4px; }
-
-        .admin-profile { display: flex; align-items: center; }
-        .admin-avatar {
-          width: 34px;
-          height: 34px;
-          border-radius: 8px;
-          background: #fafafa;
-          object-fit: cover;
-          border: 1px solid #e5e5e5;
-        }
-
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-
-        @keyframes pulse {
-          0%, 100% { box-shadow: 0 0 0 0 rgba(163, 163, 163, 0.5); }
-          50% { box-shadow: 0 0 0 6px rgba(163, 163, 163, 0); }
-        }
-
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #d4d4d4; border-radius: 10px; }
-        ::-webkit-scrollbar-thumb:hover { background: #a3a3a3; }
-
-        @media (max-width: 768px) {
-          .notification-dropdown { width: 320px; right: -10px; }
-          .online-indicator .online-label { display: none; }
-          .ai-assistant-btn span { display: none; }
-          .back-to-member-btn span { display: none; }
-          .ai-assistant-btn { padding: 6px 8px; }
-          .back-to-member-btn { padding: 6px 8px; }
-        }
-      `}</style>
+      <style>{styles}</style>
     </div>
   );
 }
 
-/* ============================================================
-   STYLES — NEUTRAL ONLY (no purple / no blue / no sharp colours)
-   ============================================================ */
+function getViewport() {
+  if (typeof window === "undefined") return "desktop";
+  const w = window.innerWidth;
+  if (w < MOBILE_BREAK) return "mobile";
+  if (w < TABLET_BREAK) return "tablet";
+  return "desktop";
+}
 
-const containerStyle = {
-  height: "100vh",
-  width: "100vw",
-  background: "#fafafa",
-  position: "relative",
-  overflow: "hidden",
-  margin: 0,
-  padding: 0,
-  fontFamily:
-    "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-};
+const styles = `
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body,#root{height:100%;width:100%;overflow:hidden}
+  body{
+    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+    background:#fafafa;color:#0f0f0f;
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+  }
 
-const backdropStyle = {
-  position: "fixed",
-  inset: 0,
-  background: "rgba(15, 15, 15, 0.35)",
-  backdropFilter: "blur(2px)",
-  zIndex: 40,
-};
+  .al-root{
+    height:100vh;width:100vw;position:relative;overflow:hidden;
+    background:#fafafa;
+  }
 
-/* ---------- SIDEBAR SHELL ---------- */
-const sidebarStyle = (collapsed) => ({
-  position: "fixed",
-  left: 0,
-  top: 0,
-  height: "100vh",
-  width: collapsed ? "0px" : "256px",
-  background: "#ffffff",
-  borderRight: collapsed ? "none" : "1px solid #e5e5e5",
-  padding: collapsed ? "0" : "16px 12px",
-  display: "flex",
-  flexDirection: "column",
-  zIndex: 50,
-  overflowY: "hidden",
-  transition: "width 0.25s ease, padding 0.25s ease",
-  whiteSpace: "nowrap",
-});
+  .al-backdrop{
+    position:fixed;inset:0;background:rgba(15,15,15,.35);
+    backdrop-filter:blur(2px);z-index:40;
+  }
 
-/* ---------- BRAND ---------- */
-const logoSection = {
-  display: "flex",
-  alignItems: "center",
-  gap: "12px",
-  padding: "8px 8px 16px",
-  marginBottom: "8px",
-  borderBottom: "1px solid #f5f5f5",
-};
+  .al-sidebar{
+    position:fixed;top:0;left:0;height:100vh;
+    background:#ffffff;border-right:1px solid #e5e5e5;
+    display:flex;flex-direction:column;
+    z-index:50;overflow:hidden;
+    transition:width .25s ease;
+  }
 
-const logoStyle = { width: "40px", height: "auto", borderRadius: "8px" };
-const logoText = { flex: 1, minWidth: 0 };
+  .al-sidebar.is-mobile.is-closed{
+    box-shadow: 2px 0 12px rgba(0,0,0,.06);
+    border-right: 1px solid #e5e5e5;
+  }
+  .al-sidebar.is-mobile.is-open{
+    box-shadow: 0 12px 40px rgba(0,0,0,.22);
+    border-right: none;
+  }
 
-const logoTitle = {
-  color: "#0f0f0f",
-  fontSize: "12px",
-  fontWeight: "700",
-  margin: 0,
-  lineHeight: "1.3",
-  letterSpacing: "0.4px",
-  whiteSpace: "nowrap",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-};
+  .al-sidebar.is-mobile.is-closed .al-brand{
+    justify-content: center;padding: 12px 4px;
+  }
+  .al-sidebar.is-mobile.is-closed .al-nav-scroll{
+    padding: 6px 4px;
+    overflow-x: hidden;
+  }
+  .al-sidebar.is-mobile.is-closed .al-nav-row{
+    justify-content: center;
+    padding: 10px 0;
+  }
+  .al-sidebar.is-mobile.is-closed .al-nav-icon{
+    width: 18px;height: 18px;font-size: 17px;
+  }
+  .al-sidebar.is-mobile.is-closed .al-footer{
+    padding: 10px 6px 14px;
+  }
+  .al-sidebar.is-mobile.is-closed .al-logout{
+    height: 38px;
+    font-size: 16px;
+  }
+  .al-sidebar.is-mobile.is-closed .al-nav-badge-rail{
+    right: 4px;top: 3px;
+    min-width: 12px;height: 12px;font-size: 8px;padding: 0 3px;
+  }
+  .al-sidebar.is-mobile{z-index:60}
 
-const logoSubtitle = {
-  color: "#a3a3a3",
-  fontSize: "11px",
-  margin: "2px 0 0",
-  fontWeight: "500",
-};
+  .al-brand{
+    display:flex;align-items:center;gap:12px;
+    padding:14px 16px;border-bottom:1px solid #f5f5f5;
+    min-height:64px;flex-shrink:0;
+  }
+  .al-brand-img{width:38px;height:38px;border-radius:8px;flex-shrink:0;object-fit:cover}
+  .al-brand-text{flex:1;min-width:0}
+  .al-brand-text h3{
+    color:#0f0f0f;font-size:12px;font-weight:700;
+    line-height:1.3;letter-spacing:.4px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .al-brand-text p{color:#a3a3a3;font-size:11px;font-weight:500;margin-top:2px}
+  .al-sidebar.is-rail .al-brand{justify-content:center;padding:14px 8px}
 
-/* ---------- NAV ---------- */
-const navContainerStyle = (shadow) => ({
-  flex: 1,
-  overflowY: "auto",
-  paddingRight: "2px",
-  transition: "box-shadow 0.3s",
-  boxShadow: shadow ? "inset 0 8px 10px -8px rgba(0,0,0,0.04)" : "none",
-});
+  .al-nav-scroll{
+    flex:1;overflow-y:auto;padding:8px 10px 8px;
+    transition:box-shadow .3s;
+  }
+  .al-nav-scroll.has-shadow{box-shadow:inset 0 8px 10px -8px rgba(0,0,0,.04)}
+  .al-nav-scroll::-webkit-scrollbar{width:6px}
+  .al-nav-scroll::-webkit-scrollbar-thumb{background:#e5e5e5;border-radius:10px}
+  .al-nav-scroll::-webkit-scrollbar-thumb:hover{background:#d4d4d4}
 
-const navStyle = {
-  display: "flex",
-  flexDirection: "column",
-  gap: "2px",
-  paddingBottom: "8px",
-};
+  .al-nav{display:flex;flex-direction:column;gap:2px;padding-bottom:8px}
+  .al-nav-section{display:flex;flex-direction:column;gap:1px;margin-bottom:14px}
 
-const navSectionStyle = {
-  display: "flex",
-  flexDirection: "column",
-  gap: "1px",
-  marginBottom: "14px",
-};
+  .al-nav-label{
+    font-size:10px;font-weight:700;color:#a3a3a3;
+    text-transform:uppercase;letter-spacing:.08em;
+    padding:6px 12px;user-select:none;
+  }
+  .al-nav-divider{height:1px;background:#f5f5f5;margin:6px 8px 8px}
 
-const navSectionLabelStyle = {
-  fontSize: "10px",
-  fontWeight: "700",
-  color: "#a3a3a3",
-  textTransform: "uppercase",
-  letterSpacing: "0.08em",
-  padding: "6px 12px",
-  userSelect: "none",
-};
+  .al-nav-row{
+    display:flex;align-items:center;gap:12px;
+    padding:9px 12px;border-radius:8px;
+    font-size:13.5px;font-weight:500;
+    color:#525252;text-decoration:none;
+    position:relative;cursor:pointer;
+    transition:background .15s ease,color .15s ease;
+  }
+  .al-nav-row:hover{background:#f5f5f5;color:#0f0f0f}
+  .al-nav-row.is-active{background:#f5f5f5;color:#0f0f0f;font-weight:600}
+  .al-nav-row.is-active::before{
+    content:"";position:absolute;left:-10px;top:8px;bottom:8px;
+    width:3px;border-radius:0 3px 3px 0;background:#0f0f0f;
+  }
+  .al-sidebar.is-rail .al-nav-row{justify-content:center;padding:11px 0;position:relative}
+  .al-sidebar.is-rail .al-nav-row.is-active::before{left:-10px;top:10px;bottom:10px}
 
-const navRowStyle = (isActive) => ({
-  display: "flex",
-  alignItems: "center",
-  gap: "12px",
-  padding: "9px 12px",
-  borderRadius: "8px",
-  fontSize: "13.5px",
-  fontWeight: isActive ? "600" : "500",
-  color: isActive ? "#0f0f0f" : "#525252",
-  background: isActive ? "#f5f5f5" : "transparent",
-  textDecoration: "none",
-  position: "relative",
-  cursor: "pointer",
-});
+  .al-nav-icon{
+    display:flex;align-items:center;justify-content:center;
+    width:18px;height:18px;font-size:17px;flex-shrink:0;color:inherit;
+  }
+  .al-nav-text{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .al-nav-badge{
+    margin-left:auto;background:#0f0f0f;color:#fff;
+    font-size:10px;font-weight:700;padding:2px 6px;border-radius:10px;
+    min-width:18px;text-align:center;line-height:1.3;
+  }
+  .al-nav-badge-rail{
+    position:absolute;top:4px;right:8px;
+    min-width:14px;height:14px;padding:0 4px;
+    background:#0f0f0f;color:#fff;font-size:9px;font-weight:700;
+    border-radius:99px;display:flex;align-items:center;justify-content:center;
+  }
 
-const navRowIconStyle = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  width: "18px",
-  height: "18px",
-  fontSize: "17px",
-  color: "inherit",
-  flexShrink: 0,
-};
+  .al-footer{padding:10px 10px 14px;flex-shrink:0}
+  .al-footer-divider{height:1px;background:#f5f5f5;margin:0 0 10px}
+  .al-sidebar.is-rail .al-footer{padding:6px 8px 12px}
+  .al-sidebar.is-rail .al-footer-divider{margin:0 6px 8px}
 
-const navRowLabelStyle = {
-  flex: 1,
-  whiteSpace: "nowrap",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-};
+  .al-logout{
+    width:100%;padding:9px 12px;border-radius:8px;
+    border:1px solid #e5e5e5;background:#fff;color:#525252;
+    font-size:13px;font-weight:600;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    transition:all .15s ease;
+  }
+  .al-logout:hover{background:#f5f5f5;color:#0f0f0f;border-color:#d4d4d4}
 
-const navBadgeStyle = {
-  marginLeft: "auto",
-  backgroundColor: "#0f0f0f",
-  color: "#ffffff",
-  fontSize: "10px",
-  fontWeight: "700",
-  padding: "2px 6px",
-  borderRadius: "10px",
-  minWidth: "18px",
-  textAlign: "center",
-  lineHeight: 1.3,
-};
+  .al-sidebar.is-rail .al-logout{
+    width:100%;height:40px;padding:0;margin:0;
+    border-radius:8px;border:1px solid transparent;
+    background:transparent;color:#737373;
+    font-size:17px;justify-content:center;
+  }
+  .al-sidebar.is-rail .al-logout:hover{background:#f5f5f5;color:#0f0f0f}
 
-/* ---------- FOOTER ---------- */
-const sidebarFooterStyle = { marginTop: "auto", paddingTop: "8px" };
-const sidebarDividerStyle = { height: "1px", background: "#f5f5f5", margin: "8px 0 12px" };
+  .al-main{
+    margin-left:var(--sidebar-w);
+    height:100vh;display:flex;flex-direction:column;
+    transition:margin-left .25s ease;
+    background:#fafafa;position:relative;z-index:1;
+  }
 
-const logoutButtonStyle = {
-  width: "100%",
-  padding: "9px 12px",
-  borderRadius: "8px",
-  border: "1px solid #e5e5e5",
-  background: "#ffffff",
-  color: "#525252",
-  fontSize: "13px",
-  fontWeight: "600",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: "8px",
-  cursor: "pointer",
-  transition: "all 0.15s ease",
-};
+  .al-header{
+    display:flex;align-items:center;justify-content:space-between;
+    gap:12px;padding:10px 20px;
+    background:#ffffff;border-bottom:1px solid #e5e5e5;
+    position:sticky;top:0;z-index:30;flex-shrink:0;
+    min-height:58px;
+  }
+  .al-header-left{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+  .al-title{
+    font-size:15px;font-weight:600;color:#0f0f0f;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .al-icon-btn{
+    position:relative;flex-shrink:0;
+    display:inline-flex;align-items:center;justify-content:center;
+    width:36px;height:36px;
+    border:1px solid #e5e5e5;background:#fff;color:#525252;
+    border-radius:8px;cursor:pointer;transition:all .15s ease;
+  }
+  .al-icon-btn:hover{background:#f5f5f5;color:#0f0f0f}
 
-const logoutIconStyle = { fontSize: "16px" };
+  .al-header-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
 
-/* ---------- MAIN ---------- */
-const mainContentStyle = (isMobile, collapsed) => ({
-  marginLeft: isMobile ? 0 : collapsed ? "0px" : "256px",
-  padding: 0,
-  position: "relative",
-  zIndex: 1,
-  height: "100vh",
-  overflow: "hidden",
-  transition: "margin-left 0.25s ease",
-  width: isMobile ? "100%" : `calc(100% - ${collapsed ? "0px" : "256px"})`,
-  background: "#fafafa",
-  display: "flex",
-  flexDirection: "column",
-});
+  .al-member-btn,.al-ai-btn{
+    display:inline-flex;align-items:center;gap:6px;
+    padding:7px 11px;border-radius:8px;
+    font-size:12px;font-weight:600;cursor:pointer;
+    transition:all .15s ease;white-space:nowrap;
+    border:1px solid transparent;
+  }
+  .al-member-btn{background:#fff;color:#0f0f0f;border-color:#d4d4d4}
+  .al-member-btn:hover{background:#f5f5f5}
+  .al-member-btn:disabled{opacity:.7;cursor:wait}
+  .al-ai-btn{background:#0f0f0f;color:#fff;border-color:#0f0f0f}
+  .al-ai-btn:hover{background:#262626}
+  .al-spin{
+    display:inline-block;width:12px;height:12px;border-radius:50%;
+    border:2px solid rgba(0,0,0,.15);border-top-color:#0f0f0f;
+    animation:al-spin .6s linear infinite;
+  }
+  @keyframes al-spin{to{transform:rotate(360deg)}}
 
-const contentWrapperStyle = {
-  flex: 1,
-  overflowY: "auto",
-  overflowX: "hidden",
-  padding: "0px",
-  position: "relative",
-};
+  .al-online{
+    display:flex;align-items:center;gap:6px;
+    padding:5px 10px;border-radius:99px;
+    background:#fafafa;border:1px solid #e5e5e5;
+    font-size:12px;font-weight:500;color:#525252;
+    white-space:nowrap;flex-shrink:0;
+  }
+  .al-online-dot{
+    width:7px;height:7px;border-radius:50%;background:#00c853;
+    box-shadow:0 0 0 0 rgba(0,200,83,.5);animation:al-pulse 2s infinite;
+  }
+  @keyframes al-pulse{
+    0%,100%{box-shadow:0 0 0 0 rgba(0,200,83,.5)}
+    50%{box-shadow:0 0 0 6px rgba(0,200,83,0)}
+  }
 
-/* ---------- HEADER ---------- */
-const headerStyle = {
-  display: "flex",
-  justifyContent: "space-between",
-  alignItems: "center",
-  background: "#ffffff",
-  padding: "10px 20px",
-  borderBottom: "1px solid #e5e5e5",
-  position: "sticky",
-  top: 0,
-  zIndex: 30,
-  flexShrink: 0,
-  gap: "12px",
-};
+  .al-notif-wrap{position:relative;flex-shrink:0}
+  .al-notif-badge{
+    position:absolute;top:-5px;right:-5px;
+    background:#0f0f0f;color:#fff;font-size:9px;font-weight:700;
+    min-width:16px;height:16px;padding:0 4px;border-radius:99px;
+    display:flex;align-items:center;justify-content:center;
+    border:2px solid #fff;
+  }
+  .al-notif-panel{
+    position:absolute;top:44px;right:0;
+    width:360px;max-width:calc(100vw - 24px);
+    background:#fff;border:1px solid #e5e5e5;border-radius:12px;
+    box-shadow:0 10px 25px -5px rgba(15,15,15,.12),0 8px 10px -6px rgba(15,15,15,.06);
+    z-index:100;overflow:hidden;
+  }
+  .al-notif-head{
+    display:flex;justify-content:space-between;align-items:center;
+    padding:12px 16px;border-bottom:1px solid #f5f5f5;
+  }
+  .al-notif-head h3{font-size:13px;font-weight:600}
+  .al-notif-head button{
+    background:none;border:none;color:#525252;font-size:11px;
+    font-weight:600;cursor:pointer;
+  }
+  .al-notif-head button:hover{color:#0f0f0f}
+  .al-notif-list{max-height:400px;overflow-y:auto}
+  .al-notif-empty{padding:32px;text-align:center;color:#a3a3a3;font-size:13px}
+  .al-notif-item{
+    display:flex;gap:12px;padding:12px 16px;
+    border-bottom:1px solid #f5f5f5;cursor:pointer;
+    transition:background .12s ease;
+  }
+  .al-notif-item:hover{background:#fafafa}
+  .al-notif-item:last-child{border-bottom:none}
+  .al-notif-icon{
+    width:32px;height:32px;border-radius:8px;background:#f5f5f5;
+    display:flex;align-items:center;justify-content:center;
+    flex-shrink:0;color:#525252;
+  }
+  .al-notif-body{flex:1;min-width:0}
+  .al-notif-title{font-size:13px;font-weight:600;color:#0f0f0f}
+  .al-notif-msg{
+    font-size:12px;color:#737373;
+    overflow:hidden;text-overflow:ellipsis;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  }
+  .al-notif-time{font-size:10px;color:#a3a3a3;margin-top:4px}
 
-const headerLeftStyle = {
-  display: "flex",
-  alignItems: "center",
-  gap: "12px",
-  minWidth: 0,
-};
+  .al-avatar-wrap{flex-shrink:0}
+  .al-avatar{
+    width:34px;height:34px;border-radius:8px;
+    border:1px solid #e5e5e5;object-fit:cover;background:#fafafa;
+  }
 
-const hamburgerStyle = {
-  display: "none",
-  background: "transparent",
-  border: "1px solid #e5e5e5",
-  borderRadius: "8px",
-  width: "36px",
-  height: "36px",
-  cursor: "pointer",
-  alignItems: "center",
-  justifyContent: "center",
-  color: "#525252",
-};
+  .al-content{
+    flex:1;overflow-y:auto;overflow-x:hidden;
+    background:#fafafa;padding:0;
+  }
+  .al-content::-webkit-scrollbar{width:8px}
+  .al-content::-webkit-scrollbar-thumb{background:#d4d4d4;border-radius:10px}
+  .al-content::-webkit-scrollbar-thumb:hover{background:#a3a3a3}
 
-const pageTitleStyle = {
-  color: "#0f0f0f",
-  fontSize: "15px",
-  fontWeight: "600",
-  whiteSpace: "nowrap",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-};
+  @media (max-width:1024px){
+    .al-title{font-size:14px}
+    .al-online{padding:5px 8px}
+    .al-online-label{display:none}
+  }
+  @media (max-width:768px){
+    .al-header{padding:8px 12px;min-height:54px}
+    .al-header-right{gap:6px}
+    .al-btn-label{display:none}
+    .al-member-btn,.al-ai-btn{padding:7px}
+    .al-online{padding:6px}
+    .al-online-label{display:none}
+    .al-title{font-size:13.5px}
+    .al-notif-panel{width:320px;right:-8px}
+    .al-avatar{width:30px;height:30px}
+  }
+  @media (max-width:420px){
+    .al-header{padding:8px 10px;gap:8px}
+    .al-title{font-size:12.5px;max-width:110px}
+    .al-notif-panel{width:calc(100vw - 16px);right:-6px}
+  }
+`;
 
-const headerRightStyle = {
-  display: "flex",
-  alignItems: "center",
-  gap: "8px",
-  position: "relative",
-  zIndex: 31,
-  flexShrink: 0,
-};
