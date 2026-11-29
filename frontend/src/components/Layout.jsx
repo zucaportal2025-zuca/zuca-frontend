@@ -1,6 +1,6 @@
 // frontend/src/components/Layout.jsx
 import { Outlet, NavLink, useLocation } from "react-router-dom";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import logo from "../assets/zuca-logo.png";
 import Notifications from "./Notifications";
@@ -14,7 +14,7 @@ import {
 } from "react-icons/fi";
 import {
   FaYoutube, FaComments, FaUserTie, FaImages,
-  FaThLarge, FaDonate, FaHandHoldingHeart, FaDove,
+  FaThLarge, FaHandHoldingHeart, FaDove,
   FaPrayingHands, FaGamepad, FaCalendarPlus,
   FaBirthdayCake, FaUser, FaRegFilePdf, FaSun, FaFilePdf,
   FaBible, FaRegistered, FaFileImport,
@@ -24,14 +24,11 @@ import { toggleDark } from "../utils/darkReader";
 import { io } from "socket.io-client";
 
 const SIDEBAR_FULL = 256;
-const SIDEBAR_RAIL_DESKTOP = 56;  
-const SIDEBAR_RAIL_MOBILE = 40;    
+const SIDEBAR_RAIL_DESKTOP = 56;
+const SIDEBAR_RAIL_MOBILE = 40;
 const TABLET_BREAK = 1024;
 const MOBILE_BREAK = 768;
 
-/* ============================================================
-   PAGE META
-============================================================ */
 const PAGE_META = {
   "/dashboard":             { title: "Home" },
   "/announcements":         { title: "Announcements" },
@@ -75,12 +72,8 @@ function getViewport() {
   return "desktop";
 }
 
-/* ============================================================
-   Messenger Icon with Badge
-============================================================ */
 const MessengerIcon = () => {
   const [unreadCount, setUnreadCount] = useState(0);
-
   useEffect(() => {
     const fetchUnreadCount = async () => {
       try {
@@ -94,7 +87,6 @@ const MessengerIcon = () => {
         console.error("Error fetching unread count:", err);
       }
     };
-
     fetchUnreadCount();
     const socket = io(BASE_URL, {
       transports: ["websocket"],
@@ -105,7 +97,6 @@ const MessengerIcon = () => {
     socket.on("dm:message_read", () => fetchUnreadCount());
     return () => socket.disconnect();
   }, []);
-
   return (
     <div style={{ position: "relative", display: "inline-flex" }}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -120,19 +111,17 @@ const MessengerIcon = () => {
   );
 };
 
-/* ============================================================
-   LAYOUT
-============================================================ */
 function Layout() {
   const location = useLocation();
 
   const [viewport, setViewport] = useState(() => getViewport());
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const w = window.innerWidth;
+    if (w >= TABLET_BREAK) return false;
     const saved = localStorage.getItem("member_sidebar_collapsed");
-    if (saved === "1") return true;
-    if (saved === "0") return false;
-    return window.innerWidth < TABLET_BREAK;
+    return saved === "0" ? false : true;
   });
 
   const [user, setUser] = useState(null);
@@ -144,17 +133,13 @@ function Layout() {
   const scrollContainerRef = useRef(null);
   const userMenuRef = useRef(null);
 
-  /* ---------- viewport ---------- */
   useEffect(() => {
     const onResize = () => {
       const vp = getViewport();
       setViewport(vp);
       if (vp === "mobile") setMenuOpen(false);
       if (vp === "tablet") setCollapsed(true);
-      if (vp === "desktop") {
-        const saved = localStorage.getItem("member_sidebar_collapsed");
-        if (saved !== "1") setCollapsed(false);
-      }
+      if (vp === "desktop") setCollapsed(false);
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -169,7 +154,6 @@ function Layout() {
     setShowUserMenu(false);
   }, [location.pathname]);
 
-  /* ---------- user ---------- */
   useEffect(() => {
     const stored = JSON.parse(localStorage.getItem("user") || "null");
     if (stored) setUser(stored);
@@ -202,7 +186,6 @@ function Layout() {
     })();
   }, []);
 
-  /* ---------- click outside dropdown ---------- */
   useEffect(() => {
     const handler = (e) => {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
@@ -213,7 +196,6 @@ function Layout() {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  /* ---------- sidebar scroll shadow ---------- */
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
@@ -239,7 +221,6 @@ function Layout() {
   const currentMeta = metaForPath(location.pathname);
   const firstName = user.fullName?.split(" ")[0] || "Member";
 
-  /* ---------- nav ---------- */
   const navSections = [
     {
       label: "Main",
@@ -291,58 +272,43 @@ function Layout() {
     },
   ];
 
-   const isMobile = viewport === "mobile";
-
+  const isMobile = viewport === "mobile";
   const isDesktopRail = collapsed && !isMobile;
+  const isMobileRail = isMobile && !menuOpen;
 
   const sidebarWidth = isMobile
     ? (menuOpen ? SIDEBAR_FULL : SIDEBAR_RAIL_MOBILE)
     : (isDesktopRail ? SIDEBAR_RAIL_DESKTOP : SIDEBAR_FULL);
 
   const mainOffset = isMobile
-    ? 0                                    
+    ? SIDEBAR_RAIL_MOBILE
     : sidebarWidth;
 
- 
-  const renderAsRail = isDesktopRail;
+  const renderAsRail = isDesktopRail || isMobileRail;
 
   return (
     <div className="ml-root" style={{ "--sidebar-w": `${mainOffset}px` }}>
       <AnimatedBackground />
 
-      {/* BACKDROP */}
-    <AnimatePresence>
-  {isMobile && menuOpen && (
-    <motion.div
-      className="ml-backdrop"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.2 }}
-      onClick={() => setMenuOpen(false)}
-    />
-  )}
-</AnimatePresence>
-      {/* SIDEBAR */}
-     <motion.aside
-  className={`ml-sidebar ${renderAsRail ? "is-rail" : ""} ${isMobile ? "is-mobile" : ""} ${isMobile ? (menuOpen ? "is-open" : "is-closed") : ""}`}
-  initial={false}
-  animate={
-    isMobile
-      ? { x: menuOpen ? 0 : -SIDEBAR_FULL, width: SIDEBAR_FULL }
-      : { x: 0, width: sidebarWidth }
-  }
-    transition={
-    isMobile
-      ? {
-          type: "spring",
-          stiffness: 420,
-          damping: 38,
-          mass: 0.9,
-        }
-      : { type: "spring", damping: 26, stiffness: 220 }
-  }
->
+      <AnimatePresence>
+        {isMobile && menuOpen && (
+          <motion.div
+            className="ml-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setMenuOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      <motion.aside
+        className={`ml-sidebar ${isDesktopRail ? "is-rail" : ""} ${isMobile ? "is-mobile" : ""} ${isMobile ? (menuOpen ? "is-open" : "is-closed") : ""}`}
+        initial={false}
+        animate={{ x: 0, width: sidebarWidth }}
+        transition={{ type: "spring", damping: 26, stiffness: 220 }}
+      >
         <div className="ml-brand">
           <img src={logo} alt="ZUCA" className="ml-brand-img" />
           {!renderAsRail && (
@@ -538,7 +504,6 @@ function Layout() {
         </div>
       </motion.aside>
 
-      {/* MAIN */}
       <main className="ml-main">
         <header className="ml-header">
           <div className="ml-header-left">
@@ -552,12 +517,12 @@ function Layout() {
               </button>
             ) : (
               <button
-  className="ml-icon-btn"
-  onClick={() => setCollapsed((v) => !v)}
-  aria-label={isDesktopRail ? "Expand sidebar" : "Collapse sidebar"}
->
-  {isDesktopRail ? <FiChevronRight size={18} /> : <FiChevronLeft size={18} />}
-</button>
+                className="ml-icon-btn"
+                onClick={() => setCollapsed((v) => !v)}
+                aria-label={isDesktopRail ? "Expand sidebar" : "Collapse sidebar"}
+              >
+                {isDesktopRail ? <FiChevronRight size={18} /> : <FiChevronLeft size={18} />}
+              </button>
             )}
             <span className="ml-header-eyebrow">Member</span>
             <span className="ml-header-title">{currentMeta.title}</span>
@@ -663,11 +628,9 @@ function Layout() {
   );
 }
 
-/* ===================== styles ===================== */
 const styles = `
   *{margin:0;padding:0;box-sizing:border-box}
   html,body,#root{height:100%;width:100%;overflow:hidden}
-  
 
   .ml-root{
     height:100vh;width:100vw;position:relative;overflow:hidden;
@@ -678,14 +641,12 @@ const styles = `
     -moz-osx-font-smoothing:grayscale;
   }
 
-  /* ---------- BACKDROP ---------- */
   .ml-backdrop{
     position:fixed;inset:0;background:rgba(15,23,42,.4);
     backdrop-filter:blur(2px);z-index:40;
   }
 
-  /* ---------- SIDEBAR ---------- */
-    .ml-sidebar{
+  .ml-sidebar{
     position:fixed;top:0;left:0;height:100vh;
     background:#ffffff;border-right:1px solid #e2e8f0;
     display:flex;flex-direction:column;
@@ -693,7 +654,39 @@ const styles = `
     transition:width .25s ease;
     will-change:transform,width;
   }
-    .ml-sidebar.is-mobile{z-index:60}
+  .ml-sidebar.is-mobile{z-index:60}
+
+  .ml-sidebar.is-mobile.is-closed{
+    box-shadow:2px 0 12px rgba(0,0,0,.06);
+    border-right:1px solid #e2e8f0;
+  }
+  .ml-sidebar.is-mobile.is-open{
+    box-shadow:0 12px 40px rgba(0,0,0,.22);
+    border-right:none;
+  }
+  .ml-sidebar.is-mobile.is-closed .ml-brand{
+    justify-content:center;
+    padding:14px 4px;
+  }
+  .ml-sidebar.is-mobile.is-closed .ml-brand-text{display:none}
+  .ml-sidebar.is-mobile.is-closed .ml-nav-scroll{
+    padding:6px 4px;
+    overflow-x:hidden;
+  }
+  .ml-sidebar.is-mobile.is-closed .ml-nav-label{display:none}
+  .ml-sidebar.is-mobile.is-closed .ml-nav-divider{margin:6px 4px 8px}
+  .ml-sidebar.is-mobile.is-closed .ml-nav-row{
+    justify-content:center;
+    padding:10px 0;
+  }
+  .ml-sidebar.is-mobile.is-closed .ml-nav-text{display:none}
+  .ml-sidebar.is-mobile.is-closed .ml-nav-icon{
+    width:18px;height:18px;font-size:17px;
+  }
+  .ml-sidebar.is-mobile.is-closed .ml-footer{padding:10px 6px 14px}
+  .ml-sidebar.is-mobile.is-closed .ml-logout{
+    height:38px;padding:0;justify-content:center;font-size:16px;
+  }
 
   .ml-brand{
     display:flex;align-items:center;gap:12px;
@@ -811,17 +804,6 @@ const styles = `
     background:#f1f5f9;color:#0f172a;
   }
 
-   /* Mobile drawer — clean open/closed states, no rail */
-  .ml-sidebar.is-mobile.is-closed{
-    box-shadow:none;
-    border-right:1px solid #e2e8f0;
-  }
-  .ml-sidebar.is-mobile.is-open{
-    box-shadow:0 12px 40px rgba(0,0,0,.22);
-    border-right:none;
-  }
-
-  /* ---------- MAIN ---------- */
   .ml-main{
     margin-left:var(--sidebar-w);
     height:100vh;display:flex;flex-direction:column;
@@ -829,7 +811,6 @@ const styles = `
     background:#f8fafc;position:relative;z-index:1;
   }
 
-  /* ---------- HEADER ---------- */
   .ml-header{
     display:flex;align-items:center;justify-content:space-between;
     gap:12px;padding:10px 20px;
@@ -927,7 +908,6 @@ const styles = `
   .ml-dropdown-item.danger svg{color:#dc2626}
   .ml-dropdown-item.danger:hover{background:#fef2f2}
 
-  /* ---------- CONTENT ---------- */
   .ml-content{
     flex:1;overflow-y:auto;overflow-x:hidden;background:#f8fafc;
     scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent;
@@ -936,7 +916,6 @@ const styles = `
   .ml-content::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:10px}
   .ml-content::-webkit-scrollbar-thumb:hover{background:#94a3b8}
 
-  /* ---------- MISC ---------- */
   .messenger-badge{
     position:absolute;top:-8px;right:-12px;
     background:#25D366;color:#fff;font-size:10px;font-weight:600;
@@ -945,7 +924,6 @@ const styles = `
     box-shadow:0 1px 2px rgba(0,0,0,.2);
   }
 
-  /* ---------- RESPONSIVE ---------- */
   @media (max-width:1024px){
     .ml-online-text{display:none}
     .ml-header-title{font-size:14px}
