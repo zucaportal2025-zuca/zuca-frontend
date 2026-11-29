@@ -25,7 +25,7 @@ import { io } from "socket.io-client";
 
 const SIDEBAR_FULL = 256;
 const SIDEBAR_RAIL_DESKTOP = 56;
-const SIDEBAR_RAIL_MOBILE = 40;
+const SIDEBAR_RAIL_MOBILE = 56;
 const TABLET_BREAK = 1024;
 const MOBILE_BREAK = 768;
 
@@ -257,7 +257,7 @@ function Layout() {
     {
       label: "Resources",
       items: [
-        { path: "/youtube", label: "ZUCA / TUBE", icon: <FaYoutube /> },
+        { path: "/youtube", label: "ZUCA / TUBE", icon: <FaYoutube color="red" /> },
         { path: "/tools/pdf", label: "PDF Tools", icon: <FaFilePdf style={{ color: "red" }} size={15} /> },
       ],
     },
