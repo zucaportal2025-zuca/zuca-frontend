@@ -25,7 +25,7 @@ import { io } from "socket.io-client";
 
 const SIDEBAR_FULL = 256;
 const SIDEBAR_RAIL_DESKTOP = 56;  
-const SIDEBAR_RAIL_MOBILE = 0;    
+const SIDEBAR_RAIL_MOBILE =40;    
 const TABLET_BREAK = 1024;
 const MOBILE_BREAK = 768;
 
