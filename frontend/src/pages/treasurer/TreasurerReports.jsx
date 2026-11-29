@@ -1075,9 +1075,9 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                     <p>
                       This financial report covers <strong>{narrative.period}</strong> for the{" "}
                       <strong>{narrative.scopeLabel}</strong>. The treasury recorded{" "}
-                      <strong>{narrative.transactionCount} {narrative.transactionCount === 1 ? "transaction" : "transactions"}</strong> during this period —{" "}
+                      <strong>{narrative.transactionCount} {narrative.transactionCount === 1 ? "transaction" : "transactions"}</strong> during this period{" "}
                       <strong className="cell-in">KES {reportData.totalIn.toLocaleString()}</strong> in income and{" "}
-                      <strong className="cell-out">KES {reportData.totalOut.toLocaleString()}</strong> in expenses — producing a net{" "}
+                      <strong className="cell-out">KES {reportData.totalOut.toLocaleString()}</strong> in expenses  producing a net{" "}
                       <strong>{reportData.netChange >= 0 ? "surplus" : "deficit"}</strong> of{" "}
                       <strong>KES {Math.abs(reportData.netChange).toLocaleString()}</strong>. The semester opened at{" "}
                       <strong>KES {Number(reportData.openingBalance || 0).toLocaleString()}</strong> and closed at{" "}
