@@ -22,6 +22,7 @@ import {
 import { GiCalendar, GiPrayerBeads } from "react-icons/gi";
 import { toggleDark } from "../utils/darkReader";
 import { io } from "socket.io-client";
+import FloatingInstallButton from "./FloatingInstallButton";
 
 const SIDEBAR_FULL = 256;
 const SIDEBAR_RAIL_DESKTOP = 56;
@@ -618,10 +619,12 @@ function Layout() {
 
         <SmartTicker />
 
-        <div className="ml-content">
+              <div className="ml-content">
           <Outlet />
         </div>
       </main>
+
+      <FloatingInstallButton />  
 
       <style>{styles}</style>
     </div>
