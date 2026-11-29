@@ -1,2173 +1,1361 @@
 // frontend/src/pages/admin/AdminDashboard.jsx
-import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { 
-  FiUsers, FiBell, FiMusic, FiDollarSign, FiUserCheck, 
-  FiCalendar, FiMessageCircle, FiActivity, FiTrash2, 
-  FiEdit2, FiClock, FiCheckCircle, FiRefreshCw,
-  FiArrowUp, FiArrowDown, FiGrid, FiImage, FiHome,
-  FiLogOut, FiSettings, FiEye, FiTrendingUp, FiPieChart,
-  FiBarChart2, FiFileText, FiMail,
-  FiPlusCircle, FiArrowRight
-} from "react-icons/fi";
-import { RiAdminLine, RiFileWarningLine } from "react-icons/ri";
-import { useNavigate } from "react-router-dom"; 
-import { FaDonate, FaCog, FaUsers, FaChurch, FaWhatsapp, FaChartLine, FaCapsules, FaClock, FaAccessibleIcon, FaReply, FaReplyAll, FaUniversity, FaUserTie, FaHands, FaHistory } from "react-icons/fa";
-import { GiPrayer, GiCrown } from "react-icons/gi";
+import React, { useEffect, useState, useRef, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import { Line, Doughnut, Bar } from "react-chartjs-2";
 import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  BarElement,
-  ArcElement,
-  Title,
-  Tooltip,
-  Legend,
-  Filler
-} from 'chart.js';
-import axios from "axios";
-import io from "socket.io-client";
+  Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement,
+  BarElement, ArcElement, Title, Tooltip, Legend, Filler,
+} from "chart.js";
+import {
+  FiUsers, FiBell, FiMusic, FiImage, FiCalendar, FiActivity, FiClock,
+  FiRefreshCw, FiArrowUp, FiArrowRight, FiSettings, FiLogOut, FiFileText,
+  FiBarChart2, FiTrendingUp, FiPieChart, FiMessageCircle, FiCheckCircle,
+  FiXCircle, FiChevronRight, FiPlusCircle, FiGrid,
+} from "react-icons/fi";
+import {
+  FaUsers, FaHands, FaDonate, FaUniversity, FaUserTie, FaHistory,
+} from "react-icons/fa";
+import { GiPrayer } from "react-icons/gi";
+import { RiAdminLine } from "react-icons/ri";
 import BASE_URL from "../../api";
-import { set } from "date-fns";
 
-// Register ChartJS components
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  BarElement,
-  ArcElement,
-  Title,
-  Tooltip,
-  Legend,
-  Filler
+/* ---------------- helpers ---------------- */
+const money = (n) => `KES ${(n || 0).toLocaleString()}`;
+const ago = (d) => {
+  if (!d) return "just now";
+  const m = Math.floor((Date.now() - new Date(d)) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  if (m < 1440) return `${Math.floor(m / 60)} h ago`;
+  if (m < 10080) return `${Math.floor(m / 1440)} d ago`;
+  return new Date(d).toLocaleDateString();
+};
+
+function Card({ icon, title, sub, badge, to, link = "See all", children }) {
+  const nav = useNavigate();
+  return (
+    <section className="ad-card">
+      <header className="ad-card-head">
+        <span className="ad-card-icon">{icon}</span>
+        <div className="ad-card-title">
+          <h3>{title}</h3>
+          {sub && <p>{sub}</p>}
+        </div>
+        {badge != null && badge !== "" && <em className="ad-card-badge">{badge}</em>}
+        {to && <button className="ad-card-link" onClick={() => nav(to)}>{link}</button>}
+      </header>
+      {children}
+    </section>
+  );
+}
+const Sk = ({ n = 2 }) => Array.from({ length: n }).map((_, i) => <div key={i} className="ad-sk" />);
+const Empty = ({ t, s }) => <div className="ad-empty"><b>{t}</b>{s && <span>{s}</span>}</div>;
+const Avatar = ({ p, size = 40 }) => (
+  <div className="ad-avatar" style={{ width: size, height: size }}>
+    {p?.profileImage
+      ? <img src={p.profileImage} alt="" />
+      : <span>{(p?.fullName || p?.name || "U")[0].toUpperCase()}</span>}
+  </div>
 );
 
-function AdminDashboard() {
+ChartJS.register(
+  CategoryScale, LinearScale, PointElement, LineElement,
+  BarElement, ArcElement, Title, Tooltip, Legend, Filler
+);
+
+export default function AdminDashboard() {
   const navigate = useNavigate();
+  const isRefreshing = useRef(false);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [greeting, setGreeting] = useState("");
-   const storedUser = JSON.parse(localStorage.getItem("user"));
-         const user = storedUser || {};
 
-  
-  // REAL DATA STATES
+  const user = (() => {
+    try { return JSON.parse(localStorage.getItem("user")) || {}; } catch { return {}; }
+  })();
+
   const [stats, setStats] = useState({
-    totalUsers: 0,
-    totalAnnouncements: 0,
-    totalPrograms: 0,
-    totalMessages: 0,
-    totalPledged: 0,
-    totalPaid: 0,
-    totalPending: 0,
-    activeJumuia: 0,
-    onlineUsers: 0,
-    recentUsers: 0,
-    upcomingEvents: 0,
-    completedPledges: 0,
-    pendingPledges: 0,
-    totalContributions: 0,
-    totalSongs: 0,
-    totalMedia: 0,
-    unreadNotifications: 0
+    totalUsers: 0, totalAnnouncements: 0, totalPrograms: 0,
+    totalPledged: 0, totalPaid: 0, totalPending: 0, activeJumuia: 0,
+    onlineUsers: 0, recentUsers: 0, upcomingEvents: 0, completedPledges: 0,
+    pendingPledges: 0, totalContributions: 0, totalSongs: 0, totalMedia: 0,
+    unreadNotifications: 0,
   });
 
-  // Health data states
-const [errors, setErrors] = useState([]);
-const [slowRequests, setSlowRequests] = useState([]);
-const [services, setServices] = useState(null);
-const [failedLogins, setFailedLogins] = useState([]);
-const [onlineUsers, setOnlineUsers] = useState(0);
-  
+  const [errors, setErrors] = useState([]);
+  const [slowRequests, setSlowRequests] = useState([]);
+  const [services, setServices] = useState({});
+  const [failedLogins, setFailedLogins] = useState([]);
+
   const [recentUsers, setRecentUsers] = useState([]);
   const [pendingApprovals, setPendingApprovals] = useState([]);
   const [recentActivities, setRecentActivities] = useState([]);
   const [executiveTeam, setExecutiveTeam] = useState([]);
+  const [advertisements, setAdvertisements] = useState([]);
+  const [countdown, setCountdown] = useState(null);
+  const [countdownLeft, setCountdownLeft] = useState({ d: 0, h: 0, m: 0, s: 0, done: false });
   const [systemHealth, setSystemHealth] = useState({
-    database: "Connected",
-    api: "Online",
-    storage: 0,
-    lastBackup: null
+    database: "Connected", api: "Online", storage: 45, lastBackup: null,
   });
-  
-  // Chart data states
-  // Chart data states
+
   const [userGrowthData, setUserGrowthData] = useState({ months: [], counts: [] });
   const [pledgeChartData, setPledgeChartData] = useState(null);
   const [categoryChartData, setCategoryChartData] = useState(null);
   const [systemHealthData, setSystemHealthData] = useState({ labels: [], scores: [], errors: [] });
-  
-  const [showUserModal, setShowUserModal] = useState(false);
-  const [selectedUser, setSelectedUser] = useState(null);
-  //adverts
-  const [advertisements, setAdvertisements] = useState([]);
-  
- 
-    // ===== CACHING SYSTEM =====
-  const CACHE_KEY = 'dashboard_cache';
-  const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
-  let isRefreshing = false; 
 
-  // Get cached data
-  const getCachedData = () => {
+  const CACHE_KEY = "admin_dashboard_cache";
+  const CACHE_DURATION = 5 * 60 * 1000;
+
+  const getCached = () => {
     try {
-      const cached = localStorage.getItem(CACHE_KEY);
-      if (!cached) return null;
-      const data = JSON.parse(cached);
-      if (Date.now() - data.timestamp < CACHE_DURATION) {
-        return data;
-      }
-      return null;
-    } catch {
-      return null;
-    }
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      return Date.now() - data.timestamp < CACHE_DURATION ? data : null;
+    } catch { return null; }
   };
-
-  // Save data to cache
-  const saveToCache = (data) => {
+  const saveCache = (data) => {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({
-        ...data,
-        timestamp: Date.now()
-      }));
-    } catch (error) {
-      console.error('Cache save error:', error);
-    }
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ ...data, timestamp: Date.now() }));
+    } catch {}
   };
-
-  // Apply cached data to state
-  const applyCachedData = (cached) => {
-    if (!cached) return false;
-    
-    console.log('📦 Loading from cache...');
-    
-    setStats(cached.stats);
-    setErrors(cached.errors || []);
-    setSlowRequests(cached.slowRequests || []);
-    setServices(cached.services || {});
-    setFailedLogins(cached.failedLogins || []);
-    setUserGrowthData(cached.userGrowthData || { months: [], counts: [] });
-    setPledgeChartData(cached.pledgeChartData);
-    setCategoryChartData(cached.categoryChartData);
-    setSystemHealthData(cached.systemHealthData || { labels: [], scores: [], errors: [] });
-    setRecentUsers(cached.recentUsers || []);
-    setPendingApprovals(cached.pendingApprovals || []);
-    setRecentActivities(cached.recentActivities || []);
-    setExecutiveTeam(cached.executiveTeam || []);
-    setSystemHealth(cached.systemHealth || { database: "Connected", api: "Online", storage: 45, lastBackup: null });
-    setOnlineUsers(cached.onlineUsers || 0);
-    
+  const applyCached = (c) => {
+    if (!c) return false;
+    setStats(c.stats || {});
+    setErrors(c.errors || []);
+    setSlowRequests(c.slowRequests || []);
+    setServices(c.services || {});
+    setFailedLogins(c.failedLogins || []);
+    setUserGrowthData(c.userGrowthData || { months: [], counts: [] });
+    setPledgeChartData(c.pledgeChartData || null);
+    setCategoryChartData(c.categoryChartData || null);
+    setSystemHealthData(c.systemHealthData || { labels: [], scores: [], errors: [] });
+    setRecentUsers(c.recentUsers || []);
+    setPendingApprovals(c.pendingApprovals || []);
+    setRecentActivities(c.recentActivities || []);
+    setExecutiveTeam(c.executiveTeam || []);
+    setAdvertisements(c.advertisements || []);
+    setCountdown(c.countdown || null);
+    setSystemHealth(c.systemHealth || { database: "Connected", api: "Online", storage: 45, lastBackup: null });
     return true;
   };
-         
 
   const token = localStorage.getItem("token");
   const headers = { Authorization: `Bearer ${token}` };
-  const currentYear = new Date().getFullYear();
 
-  // Format date
-  const formatDate = (date) => {
-    return date.toLocaleDateString('en-US', { 
-      weekday: 'long',
-      month: 'long', 
-      day: 'numeric',
-      year: 'numeric'
-    });
-  };
-
-  // Format relative time
-  const formatRelativeTime = (dateString) => {
-    if (!dateString) return 'Just now';
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffMs = now - date;
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMs / 3600000);
-    const diffDays = Math.floor(diffMs / 86400000);
-
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins} min ago`;
-    if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
-    if (diffDays === 1) return 'Yesterday';
-    if (diffDays < 7) return `${diffDays} days ago`;
-    return date.toLocaleDateString();
-  };
-
-  // Calculate user growth for chart
   const calculateUserGrowth = (usersList) => {
     const now = new Date();
-    const months = [];
-    const counts = [];
-    
+    const months = [], counts = [];
     for (let i = 5; i >= 0; i--) {
-      const month = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const monthName = month.toLocaleString('default', { month: 'short' });
-      months.push(monthName);
-      
-      const count = usersList.filter(user => {
-        const createdAt = new Date(user.createdAt);
-        return createdAt.getMonth() === month.getMonth() && 
-               createdAt.getFullYear() === month.getFullYear();
-      }).length;
-      
-      counts.push(count);
+      const m = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push(m.toLocaleString("default", { month: "short" }));
+      counts.push(usersList.filter((u) => {
+        const d = new Date(u.createdAt);
+        return d.getMonth() === m.getMonth() && d.getFullYear() === m.getFullYear();
+      }).length);
     }
-    
     return { months, counts };
   };
 
-  // Calculate health score
-const calculateHealthScore = () => {
-  let score = 100;
-  
-  // Deduct for errors
-  if (errors.length > 50) score -= 20;
-  else if (errors.length > 20) score -= 10;
-  else if (errors.length > 5) score -= 5;
-  
-  // Deduct for slow requests
-  if (slowRequests.length > 20) score -= 15;
-  else if (slowRequests.length > 10) score -= 8;
-  else if (slowRequests.length > 5) score -= 3;
-  
-  // Deduct for down services
-  const downServices = services ? Object.values(services).filter(s => s.status === 'down').length : 0;
-  score -= downServices * 10;
-  
-  // Deduct for failed logins
-  if (failedLogins.length > 20) score -= 10;
-  else if (failedLogins.length > 10) score -= 5;
-  
-  return Math.max(0, Math.min(100, score));
-};
+  const fetchDashboardData = useCallback(async (forceRefresh = false) => {
+    try {
+      setError(null);
 
-  // Fetch REAL data from backend
- const fetchDashboardData = async (forceRefresh = false) => {
-  // ===== START TIMER =====
-  const startTime = performance.now();
-  console.log('⏱️ Dashboard data fetch started...');
-  
-  try {
-    setError(null);
-    
-    // ===== CHECK CACHE FIRST (unless force refresh) =====
-if (!forceRefresh) {
-  const cached = getCachedData();
-  if (cached && applyCachedData(cached)) {
-    setLoading(false);
-    console.log(`✅ Dashboard loaded from cache (${new Date(cached.timestamp).toLocaleTimeString()})`);
-    
-    // Still fetch in background to update cache (only if not already refreshing)
-    if (!isRefreshing) {
-      isRefreshing = true;
-      setTimeout(() => {
-        console.log('🔄 Background refresh starting...');
-        fetchDashboardData(true).finally(() => {
-          isRefreshing = false;
-        });
-      }, 100);
-    }
-    return;
-  }
-}
-    
-    console.log('🔄 Fetching fresh data...');
-    
-    // ===== FETCH ALL DATA IN PARALLEL =====
-    const userData = JSON.parse(localStorage.getItem('user') || '{}');
-    
-    // ===== START API CALLS TIMER =====
-    const apiStartTime = performance.now();
-    
-    const [
-      usersRes,
-      errorsRes,
-      slowRes,
-      servicesRes,
-      failedRes,
-      announcementsRes,
-      programsRes,
-      contributionsRes,
-      songsRes,
-      mediaRes,
-      notificationsRes,
-      execRes,
-      pendingSongsRes,
-      advertisementsRes
-    ] = await Promise.all([
-      axios.get(`${BASE_URL}/api/users`, { headers }).catch(() => ({ data: [] })),
-      axios.get(`${BASE_URL}/api/admin/health/errors?limit=50`, { headers }).catch(() => ({ data: { errors: [] } })),
-      axios.get(`${BASE_URL}/api/admin/health/slow-requests?limit=20`, { headers }).catch(() => ({ data: { requests: [] } })),
-      axios.get(`${BASE_URL}/api/admin/health/services`, { headers }).catch(() => ({ data: { services: {} } })),
-      axios.get(`${BASE_URL}/api/admin/health/failed-logins`, { headers }).catch(() => ({ data: { attempts: [] } })),
-      axios.get(`${BASE_URL}/api/announcements`, { headers }).catch(() => ({ data: [] })),
-      axios.get(`${BASE_URL}/api/mass-programs`, { headers }).catch(() => ({ data: [] })),
-      axios.get(`${BASE_URL}/api/contribution-types`, { headers }).catch(() => ({ data: [] })),
-      axios.get(`${BASE_URL}/api/songs`, { headers }).catch(() => ({ data: { songs: [], total: 0 } })),
-      axios.get(`${BASE_URL}/api/media/public?limit=1`, { headers }).catch(() => ({ data: { media: [] } })),
-      axios.get(`${BASE_URL}/api/notifications/${userData.id}`, { headers }).catch(() => ({ data: [] })),
-      axios.get(`${BASE_URL}/api/executive/team`).catch(() => ({ data: { executives: [] } })),
-      axios.get(`${BASE_URL}/api/admin/pending-songs`, { headers }).catch(() => ({ data: [] })),
-axios.get(`${BASE_URL}/api/advertisements`, { headers }).catch(() => ({ data: [] }))
-      
-    ]);
-
-    // ===== API CALLS COMPLETE =====
-    const apiEndTime = performance.now();
-    console.log(`✅ API calls completed in: ${(apiEndTime - apiStartTime).toFixed(2)}ms (${((apiEndTime - apiStartTime) / 1000).toFixed(2)}s)`);
-    
-    // Log individual API response sizes
-    console.log('📊 API Response Summary:', {
-      users: usersRes.data?.length || 0,
-      errors: errorsRes.data?.errors?.length || 0,
-      slow: slowRes.data?.requests?.length || 0,
-      announcements: announcementsRes.data?.length || 0,
-      programs: programsRes.data?.length || 0,
-      contributions: contributionsRes.data?.length || 0,
-      songs: songsRes.data?.songs?.length || 0,
-      media: mediaRes.data?.media?.length || 0,
-      notifications: notificationsRes.data?.length || 0,
-      executives: execRes.data?.executives?.length || 0,
-      pendingSongs: pendingSongsRes.data?.length || 0,
-    });
-
-    // Extract all data
-    const usersList = usersRes.data || [];
-    const errorsList = errorsRes.data.errors || [];
-    const slowList = slowRes.data.requests || [];
-    const servicesList = servicesRes.data.services || {};
-    const failedList = failedRes.data.attempts || [];
-    const announcementsList = announcementsRes.data || [];
-    const programsList = programsRes.data || [];
-    const contributionsList = contributionsRes.data || [];
-    const songsList = songsRes.data?.songs || [];
-    const mediaList = mediaRes.data?.media || [];
-    const notificationsList = notificationsRes.data || [];
-    const execList = execRes.data?.executives || [];
-    const pendingSongsList = pendingSongsRes.data || [];
-    const advertisementsList = advertisementsRes.data || [];
-   setAdvertisements(advertisementsList); 
-
-    // ===== START PROCESSING TIMER =====
-    const processStartTime = performance.now();
-
-    // Set health states
-    setErrors(errorsList);
-    setSlowRequests(slowList);
-    setServices(servicesList);
-    setFailedLogins(failedList);
-
-    // ===== GENERATE HEALTH TREND DATA =====
-    const healthLabels = [];
-    const healthScores = [];
-    const healthErrors = [];
-
-    for (let i = 6; i >= 0; i--) {
-      const date = new Date();
-      date.setDate(date.getDate() - i);
-      const dateStr = date.toLocaleDateString('en-US', { weekday: 'short' });
-      healthLabels.push(dateStr);
-      
-      const dayErrors = errorsList.filter(e => {
-        const errorDate = new Date(e.timestamp);
-        return errorDate.toDateString() === date.toDateString();
-      });
-      
-      healthErrors.push(dayErrors.length);
-      
-      let dayScore = 100;
-      if (dayErrors.length > 10) dayScore -= 30;
-      else if (dayErrors.length > 5) dayScore -= 20;
-      else if (dayErrors.length > 2) dayScore -= 10;
-      else if (dayErrors.length > 0) dayScore -= 5;
-      
-      const daySlow = slowList.filter(s => {
-        const slowDate = new Date(s.timestamp);
-        return slowDate.toDateString() === date.toDateString();
-      });
-      if (daySlow.length > 5) dayScore -= 10;
-      else if (daySlow.length > 2) dayScore -= 5;
-      
-      healthScores.push(Math.max(0, Math.min(100, dayScore)));
-    }
-
-    setSystemHealthData({
-      labels: healthLabels,
-      scores: healthScores,
-      errors: healthErrors
-    });
-
-    // Calculate unread notifications
-    const unreadNotif = notificationsList.filter(n => !n.read).length;
-    
-    // Calculate stats
-    const onlineCount = usersList.filter(u => u.online).length;
-    const activeJumuia = new Set(usersList.filter(u => u.jumuiaId).map(u => u.jumuiaId)).size;
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-    const recentCount = usersList.filter(u => new Date(u.createdAt) >= sevenDaysAgo).length;
-    const upcomingCount = programsList.filter(p => new Date(p.date) >= new Date()).length;
-    
-    // Calculate pledge stats
-    let totalPledged = 0;
-    let totalPaid = 0;
-    let totalPending = 0;
-    let completedPledges = 0;
-    let pendingPledgesCount = 0;
-    
-    contributionsList.forEach(c => {
-      if (c.pledges) {
-        c.pledges.forEach(p => {
-          totalPledged += (p.amountPaid || 0) + (p.pendingAmount || 0);
-          totalPaid += (p.amountPaid || 0);
-          totalPending += (p.pendingAmount || 0);
-          if (p.status === "COMPLETED" || (p.amountPaid >= c.amountRequired)) {
-            completedPledges++;
+      if (!forceRefresh) {
+        const cached = getCached();
+        if (cached && applyCached(cached)) {
+          setLoading(false);
+          if (!isRefreshing.current) {
+            isRefreshing.current = true;
+            setTimeout(() => {
+              fetchDashboardData(true).finally(() => { isRefreshing.current = false; });
+            }, 100);
           }
-          if (p.status === "PENDING" && p.pendingAmount > 0) {
-            pendingPledgesCount++;
-          }
-        });
+          return;
+        }
       }
-    });
-    
-    const newStats = {
-      totalUsers: usersList.length,
-      totalAnnouncements: announcementsList.length,
-      totalPrograms: programsList.length,
-      totalMessages: 0,
-      totalPledged,
-      totalPaid,
-      totalPending,
-      activeJumuia,
-      onlineUsers: onlineCount,
-      recentUsers: recentCount,
-      upcomingEvents: upcomingCount,
-      completedPledges,
-      pendingPledges: pendingPledgesCount,
-      totalContributions: contributionsList.length,
-      totalSongs: songsList.length,
-      totalMedia: mediaList.length || 0,
-      unreadNotifications: unreadNotif
-    };
 
-    setStats(newStats);
+      const userData = JSON.parse(localStorage.getItem("user") || "{}");
+      const [
+        usersRes, errorsRes, slowRes, servicesRes, failedRes, annRes,
+        progsRes, contribRes, songsRes, mediaRes, notifRes,
+        execRes, pendingSongsRes, advertsRes, countdownRes,
+      ] = await Promise.all([
+        axios.get(`${BASE_URL}/api/users`, { headers }).catch(() => ({ data: [] })),
+        axios.get(`${BASE_URL}/api/admin/health/errors?limit=50`, { headers }).catch(() => ({ data: { errors: [] } })),
+        axios.get(`${BASE_URL}/api/admin/health/slow-requests?limit=20`, { headers }).catch(() => ({ data: { requests: [] } })),
+        axios.get(`${BASE_URL}/api/admin/health/services`, { headers }).catch(() => ({ data: { services: {} } })),
+        axios.get(`${BASE_URL}/api/admin/health/failed-logins`, { headers }).catch(() => ({ data: { attempts: [] } })),
+        axios.get(`${BASE_URL}/api/announcements`, { headers }).catch(() => ({ data: [] })),
+        axios.get(`${BASE_URL}/api/mass-programs`, { headers }).catch(() => ({ data: [] })),
+        axios.get(`${BASE_URL}/api/contribution-types`, { headers }).catch(() => ({ data: [] })),
+        axios.get(`${BASE_URL}/api/songs`, { headers }).catch(() => ({ data: { songs: [], total: 0 } })),
+        axios.get(`${BASE_URL}/api/media/public?limit=1`, { headers }).catch(() => ({ data: { media: [] } })),
+        axios.get(`${BASE_URL}/api/notifications/${userData.id}`, { headers }).catch(() => ({ data: [] })),
+        axios.get(`${BASE_URL}/api/executive/team`).catch(() => ({ data: { executives: [] } })),
+        axios.get(`${BASE_URL}/api/admin/pending-songs`, { headers }).catch(() => ({ data: [] })),
+        axios.get(`${BASE_URL}/api/advertisements`, { headers }).catch(() => ({ data: [] })),
+        axios.get(`${BASE_URL}/api/countdown-settings`).catch(() => ({ data: { success: false, settings: null } })),
+      ]);
 
-    // Calculate user growth for chart
-    const growth = calculateUserGrowth(usersList);
-    setUserGrowthData(growth);
-    
-    // Prepare pledge chart data
-    const pledgeData = {
-      labels: ['Total Pledged', 'Total Paid', 'Total Pending'],
-      datasets: [{
-        data: [totalPledged, totalPaid, totalPending],
-        backgroundColor: ['#3b82f6', '#10b981', '#f59e0b'],
-        borderWidth: 0,
-        borderRadius: 10
-      }]
-    };
-    setPledgeChartData(pledgeData);
-    
-    // Prepare category chart data
-    const categoryData = {
-      labels: ['Users', 'Announcements', 'Programs', 'Songs', 'Contributions'],
-      datasets: [{
-        label: 'Count',
-        data: [usersList.length, announcementsList.length, programsList.length, songsList.length, contributionsList.length],
-        backgroundColor: ['#3b82f6', '#f59e0b', '#8b5cf6', '#10b981', '#ec4899'],
-        borderRadius: 8
-      }]
-    };
-    setCategoryChartData(categoryData);
-    
-    // Set recent users (last 5)
-    const sortedUsers = [...usersList].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    setRecentUsers(sortedUsers.slice(0, 5));
-    
-    // Set executive team summary
-    setExecutiveTeam(execList.slice(0, 5));
-    
-    // Generate pending approvals from real data
-    const pending = [];
-    
-    // Pending pledges
-    contributionsList.forEach(c => {
-      if (c.pledges) {
-        c.pledges.filter(p => p.status === "PENDING" && p.pendingAmount > 0).slice(0, 2).forEach(p => {
-          pending.push({
-            id: `pledge-${p.id}`,
-            type: 'pledge',
-            icon: '💰',
-            title: `Pledge: ${c.title}`,
-            description: `${p.user?.fullName || 'Someone'} - KES ${p.pendingAmount?.toLocaleString()}`,
-            amount: p.pendingAmount,
-            user: p.user,
-            action: 'approve'
-          });
-        });
+      const usersList = usersRes.data || [];
+      const errList = errorsRes.data.errors || [];
+      const slowList = slowRes.data.requests || [];
+      const servicesList = servicesRes.data.services || {};
+      const failedList = failedRes.data.attempts || [];
+      const annList = annRes.data || [];
+      const progsList = progsRes.data || [];
+      const contribList = contribRes.data || [];
+      const songsList = songsRes.data?.songs || [];
+      const mediaList = mediaRes.data?.media || [];
+      const notifList = notifRes.data || [];
+      const execList = execRes.data?.executives || [];
+      const pendingSongsList = pendingSongsRes.data || [];
+      const advertsList = advertsRes.data || [];
+      const countdownData = countdownRes.data?.success ? countdownRes.data.settings : null;
+
+      setErrors(errList);
+      setSlowRequests(slowList);
+      setServices(servicesList);
+      setFailedLogins(failedList);
+      setAdvertisements(advertsList);
+      setCountdown(countdownData);
+
+      const labels = [], scores = [], errCounts = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(); d.setDate(d.getDate() - i);
+        labels.push(d.toLocaleDateString("en-US", { weekday: "short" }));
+        const dayErr = errList.filter((e) => new Date(e.timestamp).toDateString() === d.toDateString());
+        errCounts.push(dayErr.length);
+        let s = 100;
+        if (dayErr.length > 10) s -= 30; else if (dayErr.length > 5) s -= 20;
+        else if (dayErr.length > 2) s -= 10; else if (dayErr.length > 0) s -= 5;
+        const daySlow = slowList.filter((x) => new Date(x.timestamp).toDateString() === d.toDateString());
+        if (daySlow.length > 5) s -= 10; else if (daySlow.length > 2) s -= 5;
+        scores.push(Math.max(0, Math.min(100, s)));
       }
-    });
-    
-    // Pending songs (if any)
-    (pendingSongsList || []).slice(0, 2).forEach(s => {
-      pending.push({
-        id: `song-${s.id}`,
-        type: 'song',
-        icon: '🎵',
-        title: `New Song: "${s.title}"`,
-        description: `Submitted by Choir`,
-        action: 'approve_song'
+      setSystemHealthData({ labels, scores, errors: errCounts });
+
+      const unread = notifList.filter((n) => !n.read).length;
+      const onlineCount = usersList.filter((u) => u.online).length;
+      const activeJumuia = new Set(usersList.filter((u) => u.jumuiaId).map((u) => u.jumuiaId)).size;
+      const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 7);
+      const recentCount = usersList.filter((u) => new Date(u.createdAt) >= weekAgo).length;
+      const upcomingCount = progsList.filter((p) => new Date(p.date) >= new Date()).length;
+
+      let totalPledged = 0, totalPaid = 0, totalPending = 0, completed = 0, pendingCount = 0;
+      contribList.forEach((c) => c.pledges?.forEach((p) => {
+        totalPledged += (p.amountPaid || 0) + (p.pendingAmount || 0);
+        totalPaid += p.amountPaid || 0;
+        totalPending += p.pendingAmount || 0;
+        if (p.status === "COMPLETED") completed++;
+        if (p.status === "PENDING" && p.pendingAmount > 0) pendingCount++;
+      }));
+
+      const newStats = {
+        totalUsers: usersList.length,
+        totalAnnouncements: annList.length,
+        totalPrograms: progsList.length,
+        totalPledged, totalPaid, totalPending,
+        activeJumuia, onlineUsers: onlineCount, recentUsers: recentCount,
+        upcomingEvents: upcomingCount, completedPledges: completed,
+        pendingPledges: pendingCount, totalContributions: contribList.length,
+        totalSongs: songsList.length, totalMedia: mediaList.length,
+        unreadNotifications: unread,
+      };
+      setStats(newStats);
+
+      const growth = calculateUserGrowth(usersList);
+      setUserGrowthData(growth);
+
+      const pledgeData = {
+        labels: ["Pledged", "Paid", "Pending"],
+        datasets: [{
+          data: [totalPledged, totalPaid, totalPending],
+          backgroundColor: ["#0f172a", "#10b981", "#f59e0b"],
+          borderWidth: 0, borderRadius: 10,
+        }],
+      };
+      setPledgeChartData(pledgeData);
+
+      const categoryData = {
+        labels: ["Users", "Announcements", "Programs", "Songs", "Contributions"],
+        datasets: [{
+          label: "Count",
+          data: [usersList.length, annList.length, progsList.length, songsList.length, contribList.length],
+          backgroundColor: ["#0f172a", "#f59e0b", "#8b5cf6", "#10b981", "#ec4899"],
+          borderRadius: 8,
+        }],
+      };
+      setCategoryChartData(categoryData);
+
+      const sortedUsers = [...usersList].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      setRecentUsers(sortedUsers.slice(0, 5));
+      setExecutiveTeam(execList.slice(0, 5));
+
+      const pending = [];
+      contribList.forEach((c) => c.pledges
+        ?.filter((p) => p.status === "PENDING" && p.pendingAmount > 0)
+        .slice(0, 2)
+        .forEach((p) => pending.push({
+          id: `pledge-${p.id}`, type: "pledge",
+          title: `Pledge: ${c.title}`,
+          description: `${p.user?.fullName || "Someone"} - ${money(p.pendingAmount)}`,
+          amount: p.pendingAmount,
+        })));
+      (pendingSongsList || []).slice(0, 2).forEach((s) => pending.push({
+        id: `song-${s.id}`, type: "song",
+        title: `New song: "${s.title}"`, description: "Submitted by Choir",
+      }));
+      setPendingApprovals(pending.slice(0, 3));
+
+      const activities = [];
+      sortedUsers.slice(0, 3).forEach((u) => u.createdAt && activities.push({
+        id: `user-${u.id}`,
+        text: `${u.fullName} joined ZUCA`, time: u.createdAt,
+      }));
+      annList.slice(0, 2).forEach((a) => a.createdAt && activities.push({
+        id: `ann-${a.id}`,
+        text: `Announcement "${a.title}" posted`, time: a.createdAt,
+      }));
+      contribList.forEach((c) => c.pledges
+        ?.filter((p) => p.createdAt).slice(0, 2)
+        .forEach((p) => activities.push({
+          id: `pl-${p.id}`,
+          text: `${p.user?.fullName || "Someone"} pledged ${money(p.pendingAmount)} for ${c.title}`,
+          time: p.createdAt,
+        })));
+      activities.sort((a, b) => new Date(b.time) - new Date(a.time));
+      setRecentActivities(activities.slice(0, 6));
+
+      const health = {
+        database: "Connected", api: "Online",
+        storage: 45, lastBackup: new Date(Date.now() - 2 * 3600 * 1000),
+      };
+      setSystemHealth(health);
+
+      saveCache({
+        stats: newStats, errors: errList, slowRequests: slowList,
+        services: servicesList, failedLogins: failedList,
+        userGrowthData: growth, pledgeChartData: pledgeData,
+        categoryChartData: categoryData,
+        systemHealthData: { labels, scores, errors: errCounts },
+        recentUsers: sortedUsers.slice(0, 5),
+        pendingApprovals: pending.slice(0, 3),
+        recentActivities: activities.slice(0, 6),
+        executiveTeam: execList.slice(0, 5),
+        advertisements: advertsList,
+        countdown: countdownData,
+        systemHealth: health,
       });
-    });
-    
-    setPendingApprovals(pending.slice(0, 3));
-    
-    // Generate recent activities from real data
-    const activities = [];
-    
-    // Recent user joins
-    sortedUsers.slice(0, 3).forEach(u => {
-      if (u.createdAt) {
-        activities.push({
-          id: `user-${u.id}`,
-          type: 'user',
-          icon: '🟢',
-          text: `User ${u.fullName} joined ZUCA`,
-          time: u.createdAt
-        });
-      }
-    });
-    
-    // Recent announcements
-    announcementsList.slice(0, 2).forEach(a => {
-      if (a.createdAt) {
-        activities.push({
-          id: `ann-${a.id}`,
-          type: 'announcement',
-          icon: '📢',
-          text: `New announcement "${a.title}" posted`,
-          time: a.createdAt
-        });
-      }
-    });
-    
-    // Recent pledges
-    contributionsList.forEach(c => {
-      if (c.pledges) {
-        c.pledges.filter(p => p.createdAt).slice(0, 2).forEach(p => {
-          activities.push({
-            id: `pledge-${p.id}`,
-            type: 'pledge',
-            icon: '💰',
-            text: `${p.user?.fullName || 'Someone'} pledged KES ${(p.pendingAmount || 0).toLocaleString()} for ${c.title}`,
-            time: p.createdAt
-          });
-        });
-      }
-    });
-    
-    // Sort and set
-    activities.sort((a, b) => new Date(b.time) - new Date(a.time));
-    setRecentActivities(activities.slice(0, 6));
-    
-    // System health
-    const healthStatus = {
-      database: "Connected",
-      api: "Online",
-      storage: 45,
-      lastBackup: new Date(Date.now() - 2 * 60 * 60 * 1000)
-    };
-    setSystemHealth(healthStatus);
-
-    // ===== PROCESSING COMPLETE =====
-    const processEndTime = performance.now();
-    console.log(`⚙️ Data processing took: ${(processEndTime - processStartTime).toFixed(2)}ms`);
-    
-    // ===== SAVE TO CACHE =====
-    const cacheData = {
-      stats: newStats,
-      errors: errorsList,
-      slowRequests: slowList,
-      services: servicesList,
-      failedLogins: failedList,
-      userGrowthData: growth,
-      pledgeChartData: pledgeData,
-      categoryChartData: categoryData,
-      systemHealthData: { labels: healthLabels, scores: healthScores, errors: healthErrors },
-      recentUsers: sortedUsers.slice(0, 5),
-      pendingApprovals: pending.slice(0, 3),
-      recentActivities: activities.slice(0, 6),
-      executiveTeam: execList.slice(0, 5),
-      systemHealth: healthStatus,
-      onlineUsers: onlineCount
-    };
-    
-    saveToCache(cacheData);
-    console.log('💾 Data saved to cache');
-    
-    // ===== TOTAL TIME =====
-    const totalEndTime = performance.now();
-    console.log(`🏁 TOTAL dashboard load time: ${(totalEndTime - startTime).toFixed(2)}ms (${((totalEndTime - startTime) / 1000).toFixed(2)}s)`);
-    console.log(`📊 Breakdown:`);
-    console.log(`   - API calls: ${(apiEndTime - apiStartTime).toFixed(2)}ms (${((apiEndTime - apiStartTime) / 1000).toFixed(2)}s)`);
-    console.log(`   - Processing: ${(processEndTime - processStartTime).toFixed(2)}ms`);
-    console.log(`   - Total: ${(totalEndTime - startTime).toFixed(2)}ms`);
-    
-  } catch (err) {
-    console.error("Error fetching admin data:", err);
-    setError("Failed to load dashboard data");
-  } finally {
-    setLoading(false);
-  }
-};
-
-  // Socket connection for real-time updates
-  useEffect(() => {
-    const socket = io(BASE_URL);
-    
-    socket.on('connect', () => {
-      console.log('Admin dashboard connected');
-      const user = JSON.parse(localStorage.getItem('user') || '{}');
-      if (user.id) socket.emit('join', user.id);
-    });
-    
-    socket.on('online_members', (data) => {
-      setStats(prev => ({ ...prev, onlineUsers: data.count }));
-    });
-    
-    socket.on('new_notification', () => {
-      fetchDashboardData();
-    });
-    
-    socket.on('new_user', () => {
-      fetchDashboardData();
-    });
-    
-    return () => socket.disconnect();
+    } catch (err) {
+      console.error("Admin dashboard fetch failed:", err);
+      setError("Failed to load dashboard data");
+    } finally {
+      setLoading(false);
+    }
   }, []);
-  
-  // Initial fetch
+
   useEffect(() => {
-    if (!token) {
-      navigate('/login');
-      return;
-    }
-    
+    if (!token) { navigate("/login"); return; }
     fetchDashboardData();
-    
     const hour = new Date().getHours();
-    if (hour < 12) setGreeting("Good Morning");
-    else if (hour < 16) setGreeting("Good Afternoon");
-    else setGreeting("Good Evening");
-    
-    const timer = setInterval(() => setCurrentTime(new Date()), 60000);
-    return () => clearInterval(timer);
-  }, [token]);
-  
+    setGreeting(hour < 12 ? "Good morning" : hour < 16 ? "Good afternoon" : "Good evening");
+    const t = setInterval(() => setCurrentTime(new Date()), 60000);
+    return () => clearInterval(t);
+  }, [token, fetchDashboardData, navigate]);
+
+  useEffect(() => {
+    if (!window.io || !token) return;
+    const s = window.io(BASE_URL, { auth: { token } });
+    s.on("connect", () => s.emit("join", user.id));
+    ["new_notification", "new_user", "online_members"].forEach((e) =>
+      s.on(e, () => fetchDashboardData(true))
+    );
+    return () => s.disconnect();
+  }, [token, user.id, fetchDashboardData]);
+
+  useEffect(() => {
+    if (!countdown?.isActive || !countdown?.targetDate) return;
+    const tick = () => {
+      const diff = new Date(countdown.targetDate) - new Date();
+      if (diff <= 0) {
+        setCountdownLeft({ d: 0, h: 0, m: 0, s: 0, done: true });
+        return;
+      }
+      setCountdownLeft({
+        d: Math.floor(diff / 864e5),
+        h: Math.floor((diff % 864e5) / 36e5),
+        m: Math.floor((diff % 36e5) / 6e4),
+        s: Math.floor((diff % 6e4) / 1e3),
+        done: false,
+      });
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [countdown]);
+
   const refreshData = async () => {
-  setRefreshing(true);
-  await fetchDashboardData(true); // Force refresh
-  setRefreshing(false);
-};
-  
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    navigate('/login');
+    setRefreshing(true);
+    await fetchDashboardData(true);
+    setRefreshing(false);
   };
-  
-  const handleDeleteUser = async (id) => {
-    if (!window.confirm("Delete this user permanently?")) return;
-    try {
-      await axios.delete(`${BASE_URL}/api/users/${id}`, { headers });
-      fetchDashboardData();
-    } catch (err) {
-      alert("Failed to delete user");
-    }
+  const logout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    navigate("/login");
   };
-  
-  const handleRoleChange = async (id, newRole) => {
-    try {
-      await axios.put(`${BASE_URL}/api/users/${id}/role`, { role: newRole }, { headers });
-      fetchDashboardData();
-    } catch (err) {
-      alert("Failed to update role");
-    }
-  };
-  
-  // Chart options
-  const lineChartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: { position: 'top', labels: { font: { size: 11 } } },
-      tooltip: { backgroundColor: '#1e293b', titleColor: '#fff', bodyColor: '#fff' }
-    },
+
+  const lineOpts = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { position: "top", labels: { font: { size: 11 }, boxWidth: 10 } } },
     scales: {
-      y: { beginAtZero: true, grid: { color: '#e2e8f0' }, ticks: { stepSize: 1 } },
-      x: { grid: { display: false } }
-    }
-  };
-  
-  const doughnutOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: { position: 'bottom', labels: { font: { size: 10 }, boxWidth: 10 } }
+      y: { beginAtZero: true, grid: { color: "#f1f5f9" }, ticks: { stepSize: 1 } },
+      x: { grid: { display: false } },
     },
-    cutout: '60%'
   };
-  
-  const barOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: { display: false },
-      tooltip: { backgroundColor: '#1e293b' }
-    },
+  const doughnutOpts = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { position: "bottom", labels: { font: { size: 10 }, boxWidth: 10 } } },
+    cutout: "60%",
+  };
+  const barOpts = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
     scales: {
-      y: { beginAtZero: true, grid: { color: '#e2e8f0' }, ticks: { stepSize: 1 } },
-      x: { grid: { display: false } }
-    }
+      y: { beginAtZero: true, grid: { color: "#f1f5f9" }, ticks: { stepSize: 1 } },
+      x: { grid: { display: false } },
+    },
   };
-  
-  
+
+  const first = user.name || user.fullName?.split(" ")[0] || "Admin";
+  const currentYear = new Date().getFullYear();
+  const activeAd = advertisements.find((a) => a.active) || advertisements[0];
+
+  if (loading) {
+    return (
+      <>
+        <div className="ad-wrap">
+          <div style={{ padding: 24 }}><Sk n={5} /></div>
+        </div>
+        <AdminStyles />
+      </>
+    );
+  }
+
   return (
-    <div className="admin-dashboard">
-      <div className="admin-content">
-        {/* Header */}
-        <div className="admin-header">
-          <div className="header-left">
-           <h1 className="greeting">
-  {greeting},{" "}
-  <span className="admin-name">
-    <strong>{user.name || user.fullName?.split(" ")[0] || "Admin"}:</strong>
-  </span>{" "}
-  Welcome!{" "}
-  <span className="admin-name portal-name"></span>{" "}
-  <span className="control-panel"></span>
+    <div className="ad-root">
+      <div className="ad-wrap">
 
-  <span className="wave"></span>
-</h1>
-
-<p className="date">{formatDate(currentTime)}</p>
+        {/* HERO */}
+        <div className="ad-hero">
+          <div className="ad-hero-cover" />
+          <div className="ad-hero-shade" />
+          <button className="ad-ib ad-tl" onClick={refreshData} aria-label="Refresh">
+            <FiRefreshCw size={17} className={refreshing ? "ad-spin" : ""} />
+            <span className="ad-ib-label">Refresh</span>
+          </button>
+          <div className="ad-tr">
+            <button className="ad-ib" onClick={() => navigate("/admin/advertisements")}>
+              <FiImage size={17} /><span className="ad-ib-label">Adverts</span>
+            </button>
+            <button className="ad-ib" onClick={() => navigate("/admin/health-centre")}>
+              <FiSettings size={17} /><span className="ad-ib-label">Health</span>
+            </button>
+            <button className="ad-ib ad-ib-danger" onClick={logout}>
+              <FiLogOut size={17} /><span className="ad-ib-label">Exit</span>
+            </button>
           </div>
-          <div className="header-right">
-            <button className="refresh-btn" onClick={refreshData} disabled={refreshing}>
-              <FiRefreshCw className={refreshing ? 'spinning' : ''} />
-            </button>
-            <div className="admin-badge">
-              <RiAdminLine size={24} color="#ffffff" className="admin-icon" />
-              <div className="admin-info">
-                <span className="admin-title">ZUCA SYSTEM</span>
-                <span className="admin-status">Online</span>
-              </div>
+
+          <div className="ad-greet">
+            <h1>{greeting}, {first}</h1>
+            <p>
+              {currentTime.toLocaleDateString("en-US", {
+                weekday: "long", month: "long", day: "numeric", year: "numeric",
+              })}
+            </p>
+            <div className="ad-greet-pill">
+              <RiAdminLine size={12} />
+              <span>ZUCA Admin Control Panel</span>
             </div>
-            <button className="logout-btn" onClick={handleLogout}>
-              <FiLogOut /> Exit
-            </button>
           </div>
         </div>
-        
-        {/* Stats Grid - 6 columns */}
-        <div className="stats-grid">
-          <div className="stat-card">
-            <div className="stat-icon users"><FaUsers /></div>
-            <div className="stat-info">
-              <span className="stat-value">{stats.totalUsers}</span>
-              <span className="stat-label">TOTAL USERS</span>
-              <div className="stat-trend"><FiArrowUp /> +{stats.recentUsers} this week</div>
+
+        {/* STAT CARDS */}
+        <div className="ad-section">
+          <div className="ad-stat-grid">
+            <div className="ad-stat-card">
+              <div className="ad-stat-ico"><FaUsers /></div>
+              <div>
+                <div className="ad-stat-val">{stats.totalUsers}</div>
+                <div className="ad-stat-lbl">Total users</div>
+                <div className="ad-stat-trend"><FiArrowUp size={10} /> +{stats.recentUsers} this week</div>
+              </div>
             </div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-icon announcements"><FiBell /></div>
-            <div className="stat-info">
-              <span className="stat-value">{stats.totalAnnouncements}</span>
-              <span className="stat-label">ANNOUNCEMENTS</span>
-              <div className="stat-trend"><FiArrowUp /> +5 this month</div>
-            </div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-icon pledges"><FaHands /></div>
-            <div className="stat-info">
-              <span className="stat-value">KES {stats.totalPledged.toLocaleString()}</span>
-              <span className="stat-label">TOTAL PLEDGES</span>
-              <div className="stat-trend"><FiArrowUp /> +8%</div>
-            </div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-icon programs"><GiPrayer /></div>
-            <div className="stat-info">
-              <span className="stat-value">{stats.totalPrograms}</span>
-              <span className="stat-label">MASS PROGRAMS</span>
-              <div className="stat-trend"><FiArrowUp /> +{stats.upcomingEvents} upcoming</div>
-            </div>
-          </div>
-          
-          <div className="stat-card">
-            <div className="stat-icon hymns"><FiMusic /></div>
-            <div className="stat-info">
-              <span className="stat-value">{stats.totalSongs}</span>
-              <span className="stat-label">HYMNS</span>
-              <div className="stat-trend"><FiArrowUp /> +12 added</div>
+            <div className="ad-stat-card">
+              <div className="ad-stat-ico"><FaHands /></div>
+              <div>
+                <div className="ad-stat-val">{money(stats.totalPledged)}</div>
+                <div className="ad-stat-lbl">Total pledges</div>
+                <div className="ad-stat-trend"><FiArrowUp size={10} /> {money(stats.totalPaid)} paid</div>
+              </div>
+           
+                
               
+            
             </div>
           </div>
-            {/* ===== COUNTDOWN CARD ===== */}
-  <div className="stat-card" onClick={() => navigate('/admin/countdown-settings')} style={{ cursor: 'pointer' }}>
-    <div className="stat-icon countdown"><FiClock /></div>
-    <div className="stat-info">
-      <span className="stat-value">⏰</span>
-      <span className="stat-label">Manage Countdown</span>
-      <div className="stat-trend">⚙️ Configure</div>
-        </div>
-        </div>
         </div>
 
-
-
-
-
-        {/* ============================================
-            ADVERTISEMENT MANAGEMENT CARD
-        ============================================ */}
-        <div className="advertisement-dashboard-card">
-          <div className="advertisement-card-header">
-            <div className="advertisement-card-title">
-              <div className="advertisement-icon">
-                <FiImage />
+        {/* ADVERTISEMENTS */}
+        <div className="ad-section">
+          <Card
+            icon={<FiImage />}
+            title="Advertisement management"
+            sub="What's currently promoted on the portal"
+            to="/admin/advertisements"
+            link="Manage"
+          >
+            {advertisements.length === 0 ? (
+              <Empty t="No advertisements yet" s="Create one to display across the portal" />
+            ) : activeAd ? (
+              <div className="ad-ad-hero">
+                <div className="ad-ad-img">
+                  {activeAd.image
+                    ? <img src={activeAd.image} alt={activeAd.title || "Ad"} />
+                    : <div className="ad-ad-img-placeholder"><FiImage size={40} /></div>}
+                </div>
+                <div className="ad-ad-body">
+                  <div className="ad-ad-meta-row">
+                    <small className="ad-ad-kicker">
+                      Current advertisement - AD #{activeAd.id}
+                    </small>
+                    <span className="ad-status-pill active">Active</span>
+                  </div>
+                  <h2>{activeAd.title || "Untitled"}</h2>
+                  <p>{activeAd.description || "No description provided."}</p>
+                  <div className="ad-ad-meta">
+                    <span><FiCalendar size={11} /> Starts: {activeAd.startDate
+                      ? new Date(activeAd.startDate).toLocaleDateString() : "N/A"}</span>
+                    <span><FiClock size={11} /> Ends: {activeAd.endDate
+                      ? new Date(activeAd.endDate).toLocaleDateString() : "N/A"}</span>
+                  </div>
+                  <button className="ad-ad-btn" onClick={() => navigate("/admin/advertisements")}>
+                    View &amp; manage <FiArrowRight />
+                  </button>
+                </div>
               </div>
+            ) : (
+              <Empty t="No active advertisement" s="You have ads, but none are active right now" />
+            )}
+          </Card>
+        </div>
 
-              <div>
-                <h3>ADVERTISEMENT MANAGEMENT</h3>
-                <p>Manage what is currently being promoted on the portal</p>
-              </div>
-            </div>
-
-            <button
-              className="advertisement-manage-btn"
-              onClick={() => navigate('/admin/advertisements')}
-            >
-              Manage Advertisements
-              <FiArrowRight />
-            </button>
-          </div>
-
-          {advertisements.length === 0 ? (
-            <div className="advertisement-empty">
-              <FiImage size={40} />
-              <div>
-                <h4>No advertisements available</h4>
-                <p>Create an advertisement to display it across the portal.</p>
-              </div>
-
-              <button
-                className="advertisement-create-btn"
-                onClick={() => navigate('/admin/advertisements')}
-              >
-                + Create Advertisement
-              </button>
-            </div>
-          ) : (
-            <div className="advertisement-preview">
-              {advertisements
-                .filter(ad => ad.active)
-                .slice(0, 1)
-                .map(ad => (
-                  <div className="advertisement-current" key={ad.id}>
-
-                    {/* Advertisement Image */}
-                    <div className="advertisement-image-wrapper">
-                      {ad.image ? (
-                        <img
-                          src={ad.image}
-                          alt={ad.title || 'Advertisement'}
-                          className="advertisement-image"
-                        />
-                      ) : (
-                        <div className="advertisement-no-image">
-                          <FiImage size={42} />
-                          <span>No Image</span>
-                        </div>
-                      )}
-
-                      <span className="advertisement-status active">
-                        ● ACTIVE
-                      </span>
+        {/* COUNTDOWN PREVIEW */}
+        <div className="ad-section">
+          <Card
+            icon={<FiClock />}
+            title="Countdown"
+            sub="What members currently see on the dashboard"
+            to="/admin/countdown-settings"
+            link="Manage"
+          >
+            {!countdown ? (
+              <Empty t="No countdown configured" s="Create one to show on the member dashboard" />
+            ) : (
+              <div className="ad-ad-hero">
+                <div className="ad-ad-img">
+                  {countdown.image ? (
+                    <img src={countdown.image} alt={countdown.title || "Countdown"} />
+                  ) : (
+                    <div className="ad-ad-img-placeholder">
+                      <FiClock size={40} />
                     </div>
+                  )}
+                </div>
 
-                    {/* Advertisement Information */}
-                    <div className="advertisement-details">
-                      <div className="advertisement-details-top">
-                        <span className="advertisement-label">
-                          CURRENT ADVERTISEMENT
-                        </span>
+                <div className="ad-ad-body">
+                  <div className="ad-ad-meta-row">
+                    <small className="ad-ad-kicker">
+                      {countdown.isActive ? "Currently active" : "Inactive"}
+                    </small>
+                    <span className={`ad-status-pill ${countdown.isActive ? "active" : "inactive"}`}>
+                      {countdown.isActive ? "Active" : "Inactive"}
+                    </span>
+                  </div>
 
-                        <span className="advertisement-id">
-                          AD #{ad.id}
-                        </span>
+                  <h2>{countdown.title || "Untitled countdown"}</h2>
+
+                  {countdown.subtitle && (
+                    <p className="ad-ad-subtitle">{countdown.subtitle}</p>
+                  )}
+
+                  {countdown.description && (
+                    <p>{countdown.description}</p>
+                  )}
+
+                  <div className="ad-ad-meta">
+                    <span>
+                      <FiCalendar size={11} /> Target:{" "}
+                      {countdown.targetDate
+                        ? new Date(countdown.targetDate).toLocaleDateString()
+                        : "N/A"}
+                    </span>
+                    {countdown.eventColor && (
+                      <span>
+                        <span
+                          className="ad-color-dot"
+                          style={{ background: countdown.eventColor }}
+                        />
+                        {countdown.eventColor}
+                      </span>
+                    )}
+                  </div>
+
+                  {countdown.isActive && !countdownLeft.done ? (
+                    <div className="ad-countdown-preview">
+                      {[
+                        ["Days", countdownLeft.d],
+                        ["Hours", countdownLeft.h],
+                        ["Mins", countdownLeft.m],
+                        ["Secs", countdownLeft.s],
+                      ].map(([label, value], i) => (
+                        <React.Fragment key={label}>
+                          {i > 0 && <span className="ad-countdown-sep">:</span>}
+                          <div className="ad-countdown-cell">
+                            <b>{String(value).padStart(2, "0")}</b>
+                            <small>{label}</small>
+                          </div>
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  ) : countdownLeft.done ? (
+                    <div className="ad-countdown-done">Countdown has ended</div>
+                  ) : null}
+
+                  <button
+                    className="ad-ad-btn"
+                    onClick={() => navigate("/admin/countdown-settings")}
+                  >
+                    Edit countdown <FiArrowRight />
+                  </button>
+                </div>
+              </div>
+            )}
+          </Card>
+        </div>
+
+        {/* QUICK ACTIONS */}
+        <div className="ad-section">
+          <Card icon={<FiGrid />} title="Quick actions" sub="Jump to any admin section">
+            <div className="ad-quickgrid">
+              <button onClick={() => navigate("/admin/minutes")}><FiFileText /> Meeting minutes</button>
+              <button onClick={() => navigate("/admin/attendance/overview")}><FiBarChart2 /> Attendance</button>
+              <button onClick={() => navigate("/admin/users")}><FiUsers /> Users management</button>
+              <button onClick={() => navigate("/admin/announcements")}><FiBell /> Announcements</button>
+              <button onClick={() => navigate("/admin/mass-programs")}><GiPrayer /> Mass programs</button>
+              <button onClick={() => navigate("/admin/contributions")}><FaDonate /> Pledges</button>
+              <button onClick={() => navigate("/admin/songs")}><FiMusic /> Hymns</button>
+              <button onClick={() => navigate("/admin/gallery")}><FiImage /> Gallery</button>
+              <button onClick={() => navigate("/executive")}><FaUserTie /> Executive team</button>
+              <button onClick={() => navigate("/liturgical-calendar")}><FiCalendar /> Calendar</button>
+              <button onClick={() => navigate("/admin/prayers")}><GiPrayer /> Prayers</button>
+              <button onClick={() => navigate("/admin/chat")}><FiMessageCircle /> Admin chat</button>
+              <button onClick={() => navigate("/admin/bank-payments")}><FaUniversity /> Bank payments</button>
+              <button onClick={() => navigate("/admin/health-centre")}><FiSettings /> System analysis</button>
+              <button onClick={() => navigate("/admin/countdown-settings")}><FiClock /> Countdown</button>
+              <button onClick={() => navigate("/admin/birthday")}><FiCalendar /> Birthdays</button>
+            </div>
+          </Card>
+        </div>
+
+        {/* CHARTS */}
+        <div className="ad-section">
+          <div className="ad-two">
+            <div className="ad-chart-card">
+              <div className="ad-chart-head">
+                <div>
+                  <h3><FiTrendingUp size={14} /> User growth</h3>
+                  <p>Last 6 months</p>
+                </div>
+              </div>
+              <div className="ad-chart-box">
+                {userGrowthData.counts?.some((v) => v > 0) ? (
+                  <Line
+                    data={{
+                      labels: userGrowthData.months,
+                      datasets: [{
+                        label: "New users",
+                        data: userGrowthData.counts,
+                        borderColor: "#0f172a",
+                        backgroundColor: "rgba(15,23,42,0.08)",
+                        tension: 0.4, fill: true,
+                        pointBackgroundColor: "#0f172a",
+                        pointBorderColor: "#fff", pointBorderWidth: 2, pointRadius: 4,
+                      }],
+                    }}
+                    options={lineOpts}
+                  />
+                ) : <Empty t="No user data yet" />}
+              </div>
+            </div>
+
+            <div className="ad-chart-card">
+              <div className="ad-chart-head">
+                <div>
+                  <h3><FiPieChart size={14} /> Contribution overview</h3>
+                  <p>Total: {money(stats.totalPledged)}</p>
+                </div>
+              </div>
+              <div className="ad-chart-box">
+                {pledgeChartData
+                  ? <Doughnut data={pledgeChartData} options={doughnutOpts} />
+                  : <Empty t="No contribution data" />}
+              </div>
+            </div>
+
+            <div className="ad-chart-card">
+              <div className="ad-chart-head">
+                <div>
+                  <h3><FiBarChart2 size={14} /> ZUCA metrics</h3>
+                  <p>Content distribution</p>
+                </div>
+              </div>
+              <div className="ad-chart-box">
+                {categoryChartData
+                  ? <Bar data={categoryChartData} options={barOpts} />
+                  : <Empty t="No statistics" />}
+              </div>
+            </div>
+
+            <div className="ad-chart-card">
+              <div className="ad-chart-head">
+                <div>
+                  <h3><FiActivity size={14} /> System health</h3>
+                  <p>Health score trend</p>
+                </div>
+              </div>
+              <div className="ad-chart-box">
+                {systemHealthData.labels?.length > 0 ? (
+                  <Line
+                    data={{
+                      labels: systemHealthData.labels,
+                      datasets: [
+                        {
+                          label: "Health", data: systemHealthData.scores,
+                          borderColor: "#10b981",
+                          backgroundColor: "rgba(16,185,129,0.15)",
+                          tension: 0.4, fill: true,
+                          pointBackgroundColor: "#10b981",
+                          pointBorderColor: "#fff", pointBorderWidth: 2, pointRadius: 4,
+                        },
+                        {
+                          label: "Errors", data: systemHealthData.errors,
+                          borderColor: "#ef4444",
+                          backgroundColor: "rgba(239,68,68,0.05)",
+                          tension: 0.4, fill: false,
+                          pointBackgroundColor: "#ef4444",
+                          pointBorderColor: "#fff", pointBorderWidth: 2, pointRadius: 4,
+                          borderDash: [5, 5],
+                        },
+                      ],
+                    }}
+                    options={lineOpts}
+                  />
+                ) : <Empty t="No health data" />}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* RECENT USERS + PENDING */}
+        <div className="ad-section">
+          <div className="ad-two">
+            <Card icon={<FaUsers />} title="Recent users" to="/admin/users" link="View all">
+              {recentUsers.length === 0 ? <Empty t="No users yet" /> : (
+                <div className="ad-list">
+                  {recentUsers.map((u) => (
+                    <div
+                      key={u.id}
+                      className="ad-row clickable"
+                      onClick={() => navigate("/admin/users")}
+                    >
+                      <Avatar p={u} />
+                      <div className="ad-row-body">
+                        <b>{u.fullName || "Member"}</b>
+                        <span>{u.membership_number || "Z#TEMP"} - {ago(u.createdAt)}</span>
                       </div>
+                      <small>{u.online ? "Active" : "Offline"}</small>
+                      <FiChevronRight />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
 
-                      <h2>
-                        {ad.title || 'Untitled Advertisement'}
-                      </h2>
-
-                      <p className="advertisement-description">
-                        {ad.description ||
-                          'No description provided for this advertisement.'}
-                      </p>
-
-                      <div className="advertisement-meta">
-                        <div>
-                          <FiCalendar />
-                          <span>
-                            Starts:{' '}
-                            {ad.startDate
-                              ? new Date(ad.startDate).toLocaleDateString()
-                              : 'N/A'}
-                          </span>
-                        </div>
-
-                        <div>
-                          <FiClock />
-                          <span>
-                            Ends:{' '}
-                            {ad.endDate
-                              ? new Date(ad.endDate).toLocaleDateString()
-                              : 'N/A'}
-                          </span>
-                        </div>
+            <Card icon={<FiClock />} title="Pending approvals" to="/admin/pending" link="View all">
+              {pendingApprovals.length === 0 ? <Empty t="Nothing pending" s="You're all caught up" /> : (
+                <div className="ad-list">
+                  {pendingApprovals.map((p) => (
+                    <div key={p.id} className="ad-approval">
+                      <div className="ad-row-body">
+                        <b>{p.title}</b>
+                        <span>{p.description}</span>
                       </div>
-
-                      <div className="advertisement-card-footer">
-                        <span className="advertisement-live">
-                          <span className="live-dot"></span>
-                          Currently Active
-                        </span>
-
+                      <div className="ad-approval-actions">
                         <button
-                          className="advertisement-edit-btn"
-                          onClick={() =>
-                            navigate('/admin/advertisements')
-                          }
+                          className="ad-btn-approve"
+                          onClick={() => navigate(
+                            p.type === "pledge" ? "/admin/contributions" : "/admin/pending"
+                          )}
                         >
-                          View & Manage
-                          <FiArrowRight />
+                          <FiCheckCircle size={11} /> Approve
+                        </button>
+                        <button
+                          className="ad-btn-reject"
+                          onClick={() => navigate("/admin/pending")}
+                        >
+                          <FiXCircle size={11} /> Reject
                         </button>
                       </div>
                     </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+        </div>
 
+        {/* ACTIVITY */}
+        <div className="ad-section">
+          <Card
+            icon={<FaHistory />}
+            title="Recent activity"
+            to="/admin/activity"
+            link="Full log"
+          >
+            {recentActivities.length === 0 ? <Empty t="No recent activity" /> : (
+              <div className="ad-list">
+                {recentActivities.map((a) => (
+                  <div key={a.id} className="ad-row">
+                    <div className="ad-row-body"><b>{a.text}</b></div>
+                    <small>{ago(a.time)}</small>
                   </div>
                 ))}
-
-              {/* No active advertisement */}
-              {advertisements.filter(ad => ad.active).length === 0 && (
-                <div className="advertisement-empty">
-                  <FiImage size={40} />
-
-                  <div>
-                    <h4>No active advertisement</h4>
-                    <p>
-                      You have advertisements available, but none are
-                      currently active.
-                    </p>
-                  </div>
-
-                  <button
-                    className="advertisement-create-btn"
-                    onClick={() =>
-                      navigate('/admin/advertisements')
-                    }
-                  >
-                    Manage Advertisements
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-     
-
-
-
-         {/* Quick Actions */}
-        <div className="quick-actions-section">
-          <div className="section-header">
-            <h3>QUICK ACTIONS</h3>
-          </div>
-        
-<div className="actions-grid">
-  <button className="action-btn" onClick={() => navigate('/admin/minutes')}><FiFileText /> Meeting Minutes</button>
-  <button className="action-btn" onClick={() => navigate('/admin/attendance/overview')}>
-  <FiBarChart2 /> Attendance sheet
-</button>
-<button className="action-btn" onClick={() => navigate('/admin/attendance/overview')}>
-  <FiBarChart2 /> Ateendance Monitor 
-</button>
-  
-  <button className="action-btn" onClick={() => navigate('/admin/users')}><FiUsers /> Users Management</button>
-  <button className="action-btn" onClick={() => navigate('/admin/announcements')}><FiBell /> Announcements</button>
-  <button className="action-btn" onClick={() => navigate('/admin/mass-programs')}><GiPrayer /> Mass Programs</button>
-  <button className="action-btn" onClick={() => navigate('/admin/contributions')}><FaDonate /> Pledges Management</button>
-  <button className="action-btn" onClick={() => navigate('/admin/songs')}><FiMusic /> Hymns Management</button>
-  <button className="action-btn" onClick={() => navigate('/admin/gallery')}><FiImage /> Gallery Management</button>
-  <button className="action-btn" onClick={() => navigate('/executive')}><FaUserTie /> Executive Team</button>
-
-  <button className="action-btn" onClick={() => navigate('/liturgical-calendar')}><FiCalendar /> Calendar Admin</button>
-  <button className="action-btn" onClick={() => navigate('/admin/prayers')}><GiPrayer /> Prayer Management</button> {/* ← ADD THIS */}
-<button className="action-btn" onClick={() => navigate('/admin/chat')}>
-  <FiMessageCircle size={18} /> Admin Chat
-</button>
-<button className="action-btn" onClick={() => navigate('/admin/bank-payments')}>
-  <FaUniversity /> Bank Payments
-</button>
-<button className="action-btn" onClick={() => navigate('/admin/health-centre')}>
-  <FiSettings size={18} /> System Analysis
-</button>
-<button className="action-btn" onClick={() => navigate('/admin/countdown-settings')}>
-  <FiClock /> Countdown Settings
-</button>
- <button className="action-btn" onClick={() => navigate('/admin/birthday')}>
-      <FiCalendar /> Birthday Management
-    </button>
-</div>
-        </div>
-        
-        
-       {/* CHARTS SECTION - 4 CHARTS IN 2x2 GRID */}
-<div className="charts-section">
-  {/* Chart 1: User Growth */}
-  <div className="chart-card">
-    <div className="chart-header">
-      <div>
-        <h3><FaChartLine /> User Growth</h3>
-        <p>Last 6 months</p>
-      </div>
-      <FiTrendingUp size={20} />
-    </div>
-    <div className="chart-container">
-      {userGrowthData.counts?.some(v => v > 0) ? (
-        <Line data={{
-          labels: userGrowthData.months,
-          datasets: [{
-            label: 'New Users',
-            data: userGrowthData.counts,
-            borderColor: '#3b82f6',
-            backgroundColor: 'rgba(59, 130, 246, 0.1)',
-            tension: 0.4,
-            fill: true,
-            pointBackgroundColor: '#3b82f6',
-            pointBorderColor: 'white',
-            pointBorderWidth: 2,
-            pointRadius: 4
-          }]
-        }} options={lineChartOptions} />
-      ) : (
-        <div className="no-data">No user data available</div>
-      )}
-    </div>
-  </div>
-  
-  {/* Chart 2: Contribution Overview */}
-  <div className="chart-card">
-    <div className="chart-header">
-      <div>
-        <h3> Contribution Overview</h3>
-        <p>Total: KES {stats.totalPledged.toLocaleString()}</p>
-      </div>
-      <FiPieChart size={20} />
-    </div>
-    <div className="chart-container doughnut">
-      {pledgeChartData ? (
-        <Doughnut data={pledgeChartData} options={doughnutOptions} />
-      ) : (
-        <div className="no-data">No contribution data</div>
-      )}
-    </div>
-  </div>
-  
-  
-  {/* Chart 3: ZUCA Metrics */}
-  <div className="chart-card">
-    <div className="chart-header">
-      <div>
-        <h3>ZUCA Metrics</h3>
-        <p>Content distribution</p>
-      </div>
-      <FiBarChart2 size={20} />
-    </div>
-    <div className="chart-container">
-      {categoryChartData ? (
-        <Bar data={categoryChartData} options={barOptions} />
-      ) : (
-        <div className="no-data">No statistics data</div>
-      )}
-    </div>
-  </div>
-
-    {/* Chart 4: System Health Trend - Line Chart */}
-  <div className="chart-card">
-    <div className="chart-header">
-      <div>
-        <h3><FiActivity /> System Health</h3>
-        <p>Health score trend</p>
-      </div>
-      <FiActivity size={20} color="#10b981" />
-    </div>
-    <div className="chart-container">
-      {systemHealthData?.labels?.length > 0 ? (
-        <Line
-          data={{
-            labels: systemHealthData.labels,
-            datasets: [
-              {
-                label: 'Health Score',
-                data: systemHealthData.scores,
-                borderColor: '#10b981',
-                backgroundColor: 'rgba(16, 185, 129, 0.15)',
-                tension: 0.4,
-                fill: true,
-                pointBackgroundColor: '#10b981',
-                pointBorderColor: 'white',
-                pointBorderWidth: 2,
-                pointRadius: 4
-              },
-              {
-                label: 'Errors',
-                data: systemHealthData.errors,
-                borderColor: '#ef4444',
-                backgroundColor: 'rgba(239, 68, 68, 0.05)',
-                tension: 0.4,
-                fill: false,
-                pointBackgroundColor: '#ef4444',
-                pointBorderColor: 'white',
-                pointBorderWidth: 2,
-                pointRadius: 4,
-                borderDash: [5, 5]
-              }
-            ]
-          }}
-          options={{
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-              legend: { 
-                position: 'top', 
-                labels: { 
-                  font: { size: 10 },
-                  boxWidth: 12,
-                  padding: 8
-                } 
-              },
-              tooltip: { 
-                backgroundColor: '#1e293b', 
-                titleColor: '#fff', 
-                bodyColor: '#fff' 
-              }
-            },
-            scales: {
-              y: { 
-                beginAtZero: true, 
-                grid: { color: '#e2e8f0' },
-                ticks: { stepSize: 10 }
-              },
-              x: { grid: { display: false } }
-            }
-          }}
-        />
-      ) : (
-        <div className="no-data">No health data available</div>
-      )}
-    </div>
-</div>
-        
-       </div>
-        
-        {/* Two Column Layout */}
-        <div className="two-columns">
-          {/* Recent Users */}
-          <div className="section-card">
-            <div className="section-header">
-              <h3><FaUsers /> RECENT USERS</h3>
-              <button className="view-all" onClick={() => navigate('/admin/users')}>View All →</button>
-            </div>
-            <div className="users-list">
-              {recentUsers.length === 0 ? (
-                <div className="empty-state">No users found</div>
-              ) : (
-                recentUsers.map((user, idx) => (
-                  <div key={user.id} className="user-item">
-                    <div className="user-rank">{idx + 1}.</div>
-                    <div className="user-avatar">
-                      {user.profileImage ? (
-                        <img src={user.profileImage} alt={user.fullName} />
-                      ) : (
-                        <div className="avatar-fallback">{user.fullName?.charAt(0)}</div>
-                      )}
-                    </div>
-                    <div className="user-info">
-                      <div className="user-name">{user.fullName}</div>
-                      <div className="user-id">{user.membership_number || 'Z#TEMP'}</div>
-                    </div>
-                    <div className="user-join">
-                      <div className="join-time">{formatRelativeTime(user.createdAt)}</div>
-                      <div className={`user-status ${user.online ? 'online' : 'offline'}`}>
-                        {user.online ? '✅ Active' : '⏳ Offline'}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-          
-          {/* Pending Approvals */}
-          <div className="section-card">
-            <div className="section-header">
-              <h3><FaClock /> PENDING APPROVALS</h3>
-              <button className="view-all" onClick={() => navigate('/admin/pending')}>View All →</button>
-            </div>
-            <div className="pending-list">
-              {pendingApprovals.length === 0 ? (
-                <div className="empty-state">No pending approvals</div>
-              ) : (
-                pendingApprovals.map(approval => (
-                  <div key={approval.id} className="pending-item">
-                    <div className="pending-icon">{approval.icon}</div>
-                    <div className="pending-info">
-                      <div className="pending-title">{approval.title}</div>
-                      <div className="pending-desc">{approval.description}</div>
-                    </div>
-                    <div className="pending-actions">
-                      
-                      <button className="approve-btn" onClick={() => navigate('./pages/admin/ContributionsPage')}>Approve</button>
-                      
-                      
-                      <button className="reject-btn">Reject</button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-        
-        {/* Recent Activity Log */}
-        <div className="section-card full-width">
-          <div className="section-header">
-            <h3><FaHistory /> RECENT ACTIVITY LOG</h3>
-            <button className="view-all" onClick={() => navigate('/admin/activity')}>View Full Log →</button>
-          </div>
-          <div className="activity-list">
-            {recentActivities.length === 0 ? (
-              <div className="empty-state">No recent activity</div>
-            ) : (
-              recentActivities.map(activity => (
-                <div key={activity.id} className="activity-item">
-                  <span className="activity-icon">{activity.icon}</span>
-                  <span className="activity-text">{activity.text}</span>
-                  <span className="activity-time">{formatRelativeTime(activity.time)}</span>
-                </div>
-              ))
+              </div>
             )}
-          </div>
-        
-        {/* Two Column - Executive & System */}
-        <div className="two-columns">
-          {/* Executive Team Summary */}
-          <div className="section-card">
-            <div className="section-header">
-              <h3><FaUserTie /> EXECUTIVE TEAM SUMMARY</h3>
-              <button className="view-all" onClick={() => navigate('/executive')}>Manage Team →</button>
-            </div>
-            <div className="executive-summary">
-              {['Chairperson', 'Secretary', 'Treasurer', 'Choir Moderator', 'Media Moderator'].map(role => {
-                const member = executiveTeam.find(e => e.role === role);
-                return (
-                  <div key={role} className="executive-item">
-                    <span className="executive-role">{role.replace('Moderator', '').trim()}</span>
-                    <span className={`executive-status ${member ? 'filled' : 'vacant'}`}>
-                      {member ? '✅' : '❌'}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          </div>
-          
-          {/* System Health */}
-          <div className="section-card">
-            <div className="section-header">
-              <h3><FaCog /> SYSTEM HEALTH</h3>
-            </div>
-            <div className="health-grid">
-              <div className="health-item">
-                <span className="health-status online"></span>
-                <span>Database: {systemHealth.database}</span>
-              </div>
-              <div className="health-item">
-                <span className="health-status online"></span>
-                <span>API: {systemHealth.api}</span>
-              </div>
-              <div className="health-item">
-                <span className="health-status warning"></span>
-                <span>Storage: {systemHealth.storage}% used</span>
-              </div>
-              <div className="health-item">
-                <span className="health-status online"></span>
-                <span>Users online: {stats.onlineUsers}</span>
-              </div>
-              <div className="health-item full-width">
-                <span><FaHistory /> Last backup: {systemHealth.lastBackup ? formatRelativeTime(systemHealth.lastBackup) : 'Not backed up'}</span>
-              </div>
-            </div>
-          </div>
+          </Card>
         </div>
-        
-        {/* Footer */}
-        <div className="footer">
-          <p>© {currentYear} ZUCA Portal Admin | v1.0 |</p>
-          <p className="creator">created by CHRISWEBSYS</p>
-        </div>
-      </div>
-      
-      {/* User Edit Modal */}
-      <AnimatePresence>
-        {showUserModal && selectedUser && (
-          <motion.div className="modal-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowUserModal(false)}>
-            <motion.div className="modal-content" initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} onClick={e => e.stopPropagation()}>
-              <h3>Edit User</h3>
-              <div className="modal-body">
-                <div><label>Name</label><p>{selectedUser.fullName}</p></div>
-                <div><label>Email</label><p>{selectedUser.email}</p></div>
-                <div>
-                  <label>Role</label>
-                  <select value={selectedUser.role} onChange={(e) => handleRoleChange(selectedUser.id, e.target.value)}>
-                    <option value="member">Member</option>
-                    <option value="treasurer">Treasurer</option>
-                    <option value="admin">Admin</option>
-                  </select>
+
+        {/* EXECUTIVE + HEALTH */}
+        <div className="ad-section">
+          <div className="ad-two">
+            <Card icon={<FaUserTie />} title="Executive team" to="/executive" link="Manage">
+              {executiveTeam.length === 0 ? (
+                <Empty t="No executives listed" s="Add a team in Executive settings" />
+              ) : (
+                <div className="ad-list">
+                  {["Chairperson", "Secretary", "Treasurer", "Choir Moderator", "Media Moderator"].map((role) => {
+                    const m = executiveTeam.find((e) => e.role === role);
+                    return (
+                      <div key={role} className="ad-row">
+                        <div className="ad-row-body">
+                          <b>{role.replace("Moderator", "").trim()}</b>
+                          <span>{m ? m.fullName : "Vacant"}</span>
+                        </div>
+                        <span className={`ad-pill ${m ? "filled" : "vacant"}`}>
+                          {m ? "Filled" : "Vacant"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </Card>
+
+            <Card icon={<FiSettings />} title="System health">
+              <div className="ad-health-grid">
+                <div className="ad-health-item">
+                  <span className="ad-dot" /> Database: {systemHealth.database}
+                </div>
+                <div className="ad-health-item">
+                  <span className="ad-dot" /> API: {systemHealth.api}
+                </div>
+                <div className="ad-health-item warn">
+                  <span className="ad-dot" /> Storage: {systemHealth.storage}% used
+                </div>
+                <div className="ad-health-item">
+                  <span className="ad-dot" /> Online: {stats.onlineUsers}
+                </div>
+                <div className="ad-health-item full">
+                  <FaHistory size={12} /> Last backup:{" "}
+                  {systemHealth.lastBackup ? ago(systemHealth.lastBackup) : "Not backed up"}
                 </div>
               </div>
-              <div className="modal-actions">
-                <button className="close-btn" onClick={() => setShowUserModal(false)}>Close</button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      
-      <style>{`
-        /* Admin Dashboard Styles */
-        .admin-dashboard {
-          min-height: 100vh;
-          background: linear-gradient(135deg, #f0f4f8 0%, #e2e8f0 100%);
-          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        }
-        
-        .admin-content {
-          max-width: 1400px;
-          margin: 0 auto;
-          padding: 20px;
-        }
-        
-        /* Header */
-        .admin-header {
-          background: linear-gradient(135deg, #0f172a, #1e293b);
-          border-radius: 20px;
-          padding: 20px 24px;
-          margin-bottom: 24px;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 16px;
-        }
-        
-       .greeting {
-  color: white;
-  font-size: 22px;
-  font-weight: 600;
-  margin-bottom: 4px;
-  line-height: 1.3;
-}
+            </Card>
+          </div>
+        </div>
 
-.admin-name {
-  background: linear-gradient(135deg, #29f00f, #3fe914);
-  -webkit-background-clip: text;
-  background-clip: text;
-  font-style: tahoma;
-  color: transparent;
-}
+        <footer className="ad-foot">
+          <div>
+            <b>ZUCA Portal Admin</b>
+            <small>Zetech University Catholic Action</small>
+          </div>
+          <nav>
+            {[
+              ["About", "/about"], ["Contact", "/contact"],
+              ["Privacy", "/privacy-policy"], ["Terms", "/terms"],
+              ["Help", "/help"],
+            ].map(([l, to]) => (
+              <button key={l} onClick={() => navigate(to)}>{l}</button>
+            ))}
+          </nav>
+          <p>&copy; {currentYear} ZUCA Portal Admin | v1.0 | Created by @CHRISWEBSYS</p>
+        </footer>
 
-.portal-name {
-  font-weight: 700;
-  font-style: tahoma;
-}
+        {error && <div className="ad-error">{error}</div>}
+      </div>
 
-.control-panel {
-  font-weight: 600;
-}
-        
-        .date {
-          color: #94a3b8;
-          font-size: 12px;
-        }
-        
-        .header-right {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-        }
-        
-        .refresh-btn {
-          width: 40px;
-          height: 40px;
-          background: rgba(255,255,255,0.1);
-          border: 1px solid rgba(255,255,255,0.2);
-          border-radius: 10px;
-          color: white;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-        
-        .spinning { animation: spin 1s linear infinite; }
-        @keyframes spin { 100% { transform: rotate(360deg); } }
-        
-        .admin-badge {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          padding: 4px 12px 4px 4px;
-          background: rgba(255,255,255,0.1);
-          border-radius: 40px;
-        }
-        
-        .admin-avatar {
-          width: 36px;
-          height: 36px;
-          background: linear-gradient(135deg, #3b82f6, #8b5cf6);
-          border-radius: 10px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: white;
-          font-size: 18px;
-        }
-        
-        .admin-info { display: flex; flex-direction: column; }
-        .admin-title { font-size: 12px; font-weight: 500; color: white; }
-        .admin-status { font-size: 10px; color: #10b981; }
-        
-        .logout-btn {
-          padding: 8px 16px;
-          background: rgba(239,68,68,0.2);
-          border: 1px solid rgba(239,68,68,0.3);
-          border-radius: 10px;
-          color: #ef4444;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          font-size: 13px;
-        }
-        
-        /* Stats Grid */
-        .stats-grid {
-          display: grid;
-          grid-template-columns: repeat(6, 1fr);
-          gap: 16px;
-          margin-bottom: 24px;
-        }
-        
-        .stat-card {
-          background: white;
-          border-radius: 16px;
-          padding: 16px;
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          box-shadow: 0 1px 2px rgba(0,0,0,0.03);
-          border: 1px solid #e2e8f0;
-        }
-        
-        .stat-icon {
-          width: 48px;
-          height: 48px;
-          border-radius: 12px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 22px;
-        }
-        
-        .stat-icon.users { background: #eff6ff00; color: #000000; }
-        .stat-icon.announcements { background: #fef3c700; color: #000000; }
-        .stat-icon.pledges { background: #d1fae500; color: #000000; }
-        .stat-icon.programs { background: #00000000; color: #000000; }
-        .stat-icon.messages { background: #00000000; color: #000000; }
-        .stat-icon.hymns { background: #e0f2fe00; color:      #000000; }
-        
-        .stat-info { flex: 1; }
-        .stat-value { display: block; font-size: 22px; font-weight: 700; color: #1e293b; }
-        .stat-label { font-size: 9px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
-        .stat-trend { font-size: 9px; color: #10b981; display: flex; align-items: center; gap: 2px; margin-top: 4px; }
-        
-       .charts-section {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 20px;
-  margin-bottom: 24px;
-}
-
-/* Make charts better on desktop */
-@media (min-width: 1200px) {
-  .charts-section {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 24px;
-  }
-  
-  .chart-card {
-    padding: 24px;
-  }
-  
-  .chart-container {
-    height: 220px;
-  }
-}
-
-/* Tablet */
-@media (max-width: 1024px) {
-  .charts-section {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 16px;
-  }
-  
-  .chart-container {
-    height: 180px;
-  }
-}
-
-/* Mobile */
-@media (max-width: 768px) {
-  .charts-section {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-  
-  .chart-container {
-    height: 200px;
-  }
-}
-        
-        .chart-card {
-          background: white;
-          border-radius: 20px;
-          padding: 20px;
-          border: 1px solid #e2e8f0;
-          transition: all 0.3s;
-        }
-        
-        .chart-card:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 8px 20px rgba(0,0,0,0.08);
-        }
-        
-        .chart-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 16px;
-        }
-        
-        .chart-header h3 {
-          font-size: 15px;
-          font-weight: 600;
-          color: #1e293b;
-          margin: 0;
-        }
-        
-        .chart-header p {
-          font-size: 11px;
-          color: #64748b;
-          margin: 4px 0 0;
-        }
-        
-        .chart-container {
-          height: 200px;
-          position: relative;
-        }
-        
-        .chart-container.doughnut {
-          height: 180px;
-        }
-        
-        .no-data {
-          text-align: center;
-          color: #94a3b8;
-          padding: 40px;
-          font-size: 13px;
-        }
-        
-        /* Quick Actions */
-        .quick-actions-section {
-          background: white;
-          border-radius: 20px;
-          padding: 20px;
-          margin-bottom: 24px;
-          border: 1px solid #e2e8f0;
-        }
-        
-        .section-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 16px;
-          flex-wrap: wrap;
-          gap: 12px;
-        }
-        
-        .section-header h3 { font-size: 16px; font-weight: 600; color: #1e293b; margin: 0; }
-        
-        .actions-grid {
-          display: grid;
-          grid-template-columns: repeat(5, 1fr);
-          gap: 12px;
-        }
-        
-        .action-btn {
-          padding: 12px 16px;
-          background: #f8fafc;
-          border: 1px solid #e2e8f0;
-          border-radius: 12px;
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          font-size: 12px;
-          font-weight: 600;
-          color: #1e293b;
-          cursor: pointer;
-          transition: all 0.2s;
-        }
-        
-        .action-btn:hover {
-          background: #f1f5f9;
-          transform: translateY(-2px);
-          border-color: #cbd5e1;
-        }
-        
-        /* Two Columns */
-        .two-columns {
-          display: grid;
-          grid-template-columns: repeat(2, 1fr);
-          gap: 20px;
-          margin-bottom: 24px;
-        }
-        
-        .section-card {
-          background: white;
-          border-radius: 20px;
-          padding: 20px;
-          border: 1px solid #e2e8f0;
-        }
-        
-        .full-width { grid-column: span 2; }
-        
-        .view-all {
-          background: none;
-          border: none;
-          color: #3b82f6;
-          font-size: 12px;
-          cursor: pointer;
-        }
-        
-        /* Users List */
-        .users-list { display: flex; flex-direction: column; gap: 12px; }
-        .user-item {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 10px;
-          background: #f8fafc;
-          border-radius: 12px;
-        }
-        
-        .user-rank { font-size: 12px; color: #94a3b8; font-weight: 500; width: 24px; }
-        .user-avatar { width: 40px; height: 40px; border-radius: 10px; overflow: hidden; flex-shrink: 0; }
-        .user-avatar img { width: 100%; height: 100%; object-fit: cover; }
-        .avatar-fallback { width: 100%; height: 100%; background: linear-gradient(135deg, #3b82f6, #8b5cf6); display: flex; align-items: center; justify-content: center; color: white; font-weight: 600; }
-        .user-info { flex: 1; }
-        .user-name { font-size: 14px; font-weight: 500; color: #1e293b; }
-        .user-id { font-size: 10px; color: #64748b; }
-        .user-join { text-align: right; }
-        .join-time { font-size: 11px; color: #64748b; }
-        .user-status { font-size: 10px; margin-top: 2px; }
-        .user-status.online { color: #10b981; }
-        .user-status.offline { color: #94a3b8; }
-        
-        /* Pending List */
-        .pending-list { display: flex; flex-direction: column; gap: 12px; }
-        .pending-item {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 12px;
-          background: #fef2f2;
-          border-radius: 12px;
-          border-left: 3px solid #ef4444;
-        }
-        .pending-icon { font-size: 24px; }
-        .pending-info { flex: 1; }
-        .pending-title { font-size: 13px; font-weight: 600; color: #1e293b; }
-        .pending-desc { font-size: 11px; color: #64748b; }
-        .pending-actions { display: flex; gap: 8px; }
-        .approve-btn { padding: 4px 12px; background: #10b981; border: none; border-radius: 6px; color: white; font-size: 11px; cursor: pointer; }
-        .reject-btn { padding: 4px 12px; background: #ef4444; border: none; border-radius: 6px; color: white; font-size: 11px; cursor: pointer; }
-        
-        /* Activity List */
-        .activity-list { display: flex; flex-direction: column; gap: 8px; }
-        .activity-item {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 10px 0;
-          border-bottom: 1px solid #f1f5f9;
-        }
-        .activity-icon { font-size: 14px; width: 28px; }
-        .activity-text { flex: 1; font-size: 12px; color: #1e293b; }
-        .activity-time { font-size: 10px; color: #94a3b8; }
-        
-        /* Executive Summary */
-        .executive-summary { display: flex; flex-direction: column; gap: 8px; }
-        .executive-item {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 8px 12px;
-          background: #f8fafc;
-          border-radius: 8px;
-        }
-        .executive-role { font-size: 12px; font-weight: 500; color: #1e293b; }
-        .executive-status.filled { color: #10b981; }
-        .executive-status.vacant { color: #94a3b8; }
-        
-        /* Health Grid */
-        .health-grid {
-          display: grid;
-          grid-template-columns: repeat(2, 1fr);
-          gap: 12px;
-        }
-        .health-item {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          padding: 8px;
-          background: #f8fafc;
-          border-radius: 8px;
-          font-size: 13px;
-        }
-        .health-item.full-width { grid-column: span 2; }
-        .health-status {
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-        }
-        .health-status.online { background: #10b981; box-shadow: 0 0 4px #10b981; }
-        .health-status.warning { background: #f59e0b; }
-        
-        /* Footer */
-        .footer {
-          text-align: center;
-          padding: 20px;
-          margin-top: 24px;
-          border-top: 1px solid #e2e8f0;
-        }
-        .footer p { font-size: 10px; color: #94a3b8; margin: 2px 0; }
-        .creator { font-size: 9px; color: #cbd5e1; }
-        
-        .empty-state { text-align: center; padding: 24px; color: #94a3b8; font-size: 13px; }
-        
-        /* Modal */
-        .modal-overlay {
-          position: fixed;
-          inset: 0;
-          background: rgba(0,0,0,0.5);
-          backdrop-filter: blur(4px);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          z-index: 1000;
-        }
-        .modal-content {
-          background: white;
-          border-radius: 20px;
-          padding: 24px;
-          width: 90%;
-          max-width: 400px;
-        }
-        .modal-content h3 { margin: 0 0 16px; font-size: 18px; }
-        .modal-body > div { margin-bottom: 12px; }
-        .modal-body label { display: block; font-size: 11px; color: #64748b; margin-bottom: 4px; }
-        .modal-body p { margin: 0; font-size: 14px; }
-        .modal-body select { width: 100%; padding: 8px; border: 1px solid #e2e8f0; border-radius: 8px; }
-        .modal-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
-        .close-btn { padding: 8px 16px; background: #f1f5f9; border: none; border-radius: 8px; cursor: pointer; }
-
-
-
-
-        /* ============================================
-   ADVERTISEMENT DASHBOARD CARD
-============================================ */
-
-.advertisement-dashboard-card {
-  margin: 24px 0;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
-}
-
-.advertisement-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 20px 24px;
-  border-bottom: 1px solid #eef0f3;
-}
-
-.advertisement-card-title {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.advertisement-icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #eff6ff;
-  color: #2563eb;
-  font-size: 22px;
-}
-
-.advertisement-card-title h3 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 800;
-  color: #111827;
-}
-
-.advertisement-card-title p {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: #6b7280;
-}
-
-.advertisement-manage-btn,
-.advertisement-create-btn,
-.advertisement-edit-btn {
-  border: none;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition: 0.2s ease;
-}
-
-.advertisement-manage-btn {
-  padding: 11px 16px;
-  border-radius: 10px;
-  background: #111827;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.advertisement-manage-btn:hover {
-  transform: translateY(-1px);
-  background: #1f2937;
-}
-
-/* Current Advertisement */
-
-.advertisement-current {
-  display: grid;
-  grid-template-columns: minmax(280px, 38%) 1fr;
-  min-height: 280px;
-}
-
-.advertisement-image-wrapper {
-  position: relative;
-  min-height: 280px;
-  background: #f3f4f6;
-  overflow: hidden;
-}
-
-.advertisement-image {
-  width: 100%;
-  height: 100%;
-  min-height: 280px;
-  object-fit: cover;
-  display: block;
-}
-
-.advertisement-no-image {
-  height: 100%;
-  min-height: 280px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: #9ca3af;
-}
-
-.advertisement-status {
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 800;
-  backdrop-filter: blur(8px);
-}
-
-.advertisement-status.active {
-  background: rgba(16, 185, 129, 0.95);
-  color: white;
-}
-
-.advertisement-details {
-  padding: 28px;
-  display: flex;
-  flex-direction: column;
-}
-
-.advertisement-details-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.advertisement-label {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: #2563eb;
-}
-
-.advertisement-id {
-  font-size: 11px;
-  color: #9ca3af;
-}
-
-.advertisement-details h2 {
-  margin: 14px 0 8px;
-  font-size: 25px;
-  line-height: 1.2;
-  color: #111827;
-}
-
-.advertisement-description {
-  margin: 0;
-  color: #6b7280;
-  font-size: 14px;
-  line-height: 1.6;
-  max-width: 700px;
-}
-
-.advertisement-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-  margin-top: 22px;
-}
-
-.advertisement-meta div {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #6b7280;
-  font-size: 12px;
-}
-
-.advertisement-meta svg {
-  color: #2563eb;
-}
-
-.advertisement-card-footer {
-  margin-top: auto;
-  padding-top: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-}
-
-.advertisement-live {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #059669;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #10b981;
-  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.12);
-}
-
-.advertisement-edit-btn {
-  padding: 10px 14px;
-  border-radius: 9px;
-  background: #eff6ff;
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.advertisement-edit-btn:hover {
-  background: #dbeafe;
-}
-
-/* Empty State */
-
-.advertisement-empty {
-  min-height: 180px;
-  padding: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  color: #9ca3af;
-}
-
-.advertisement-empty h4 {
-  margin: 0 0 5px;
-  color: #374151;
-  font-size: 15px;
-}
-
-.advertisement-empty p {
-  margin: 0;
-  color: #6b7280;
-  font-size: 12px;
-}
-
-.advertisement-create-btn {
-  margin-left: 15px;
-  padding: 10px 15px;
-  border-radius: 9px;
-  background: #2563eb;
-  color: white;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.advertisement-create-btn:hover {
-  background: #1d4ed8;
-}
-
-/* Responsive */
-
-@media (max-width: 800px) {
-  .advertisement-card-header {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .advertisement-manage-btn {
-    width: 100%;
-  }
-
-  .advertisement-current {
-    grid-template-columns: 1fr;
-  }
-
-  .advertisement-image-wrapper,
-  .advertisement-image,
-  .advertisement-no-image {
-    min-height: 210px;
-  }
-
-  .advertisement-details {
-    padding: 20px;
-  }
-
-  .advertisement-card-footer {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .advertisement-edit-btn {
-    width: 100%;
-  }
-
-  .advertisement-empty {
-    flex-direction: column;
-    text-align: center;
-  }
-
-  .advertisement-create-btn {
-    margin-left: 0;
-  }
-}
-        
-        /* Responsive */
-        @media (max-width: 1200px) {
-          .stats-grid { grid-template-columns: repeat(3, 1fr); }
-          .actions-grid { grid-template-columns: repeat(3, 1fr); }
-          .charts-section { grid-template-columns: repeat(2, 1fr); }
-        }
-        
-        @media (max-width: 768px) {
-          .admin-content { padding: 16px; }
-          .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
-          .actions-grid { grid-template-columns: repeat(2, 1fr); }
-          .two-columns { grid-template-columns: 1fr; gap: 16px; }
-          .full-width { grid-column: span 1; }
-          .admin-header { flex-direction: column; align-items: flex-start; }
-          .header-right { width: 100%; justify-content: space-between; }
-          .stat-value { font-size: 18px; }
-          .action-btn { padding: 8px 12px; font-size: 11px; }
-          .charts-section { grid-template-columns: 1fr; }
-          .chart-container { height: 180px; }
-        }
-        
-        @media (max-width: 480px) {
-          .stats-grid { grid-template-columns: 1fr; }
-          .actions-grid { grid-template-columns: 1fr; }
-          .pending-item { flex-wrap: wrap; }
-          .pending-actions { width: 100%; justify-content: flex-end; margin-top: 8px; }
-        }
-      `}</style>
+      <AdminStyles />
     </div>
   );
 }
 
-export default AdminDashboard;
+/* ============================================================
+   FULL STANDALONE CSS — nothing shared, everything defined here.
+   ============================================================ */
+function AdminStyles() {
+  return (
+    <style>{`
+    /* ---------- ROOT ---------- */
+    .ad-root, .ad-root *{box-sizing:border-box}
+    .ad-root{
+      --ink:#0f172a;
+      --mut:#64748b;
+      --ln:#e2e8f0;
+      --bg:#f8fafc;
+      --red:#dc2626;
+      min-height:100vh;
+      background:var(--bg);
+      color:var(--ink);
+      font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;
+      padding-bottom:24px;
+    }
+    .ad-root h1,.ad-root h2,.ad-root h3,.ad-root p{margin:0}
+    .ad-root button{font-family:inherit;cursor:pointer}
+    .ad-wrap{max-width:1240px;margin:0 auto}
+    .ad-spin{animation:ad-spin 1s linear infinite}
+    @keyframes ad-spin{to{transform:rotate(360deg)}}
+
+    /* ---------- HERO ---------- */
+    .ad-hero{
+      position:relative;height:250px;overflow:hidden;
+      border-radius:0 0 12px 12px;
+      background:linear-gradient(135deg,#0c4a6e 0%,#075985 50%,#1e3a8a 100%);
+    }
+    .ad-hero-cover{
+      position:absolute;inset:0;
+      background:linear-gradient(135deg,#0c4a6e 0%,#075985 50%,#1e3a8a 100%);
+    }
+    .ad-hero-shade{
+      position:absolute;inset:0;
+      background:
+        linear-gradient(180deg,rgba(15,23,42,.55) 0%,rgba(15,23,42,.15) 30%,rgba(15,23,42,.55) 60%,rgba(15,23,42,.95) 100%),
+        linear-gradient(90deg,rgba(15,23,42,.6) 0%,rgba(15,23,42,.1) 50%,transparent 100%);
+    }
+    .ad-ib{
+      position:relative;min-width:38px;height:38px;padding:0 12px;gap:6px;
+      display:inline-flex;align-items:center;justify-content:center;
+      border-radius:8px;border:1px solid rgba(255,255,255,0);
+      background:rgba(255,255,255,0);color:#fff;
+      backdrop-filter:blur(8px);
+      transition:background .15s ease,transform .15s ease;
+    }
+    .ad-ib:hover{background:rgba(255,255,255,.12)}
+    .ad-ib:active{transform:scale(.96)}
+    .ad-ib-label{font-size:12px;font-weight:700;white-space:nowrap;color:#fff}
+    .ad-ib-danger{
+      background:rgba(220,38,38,.25);border-color:rgba(248,113,113,.5);color:#fecaca;
+    }
+    .ad-ib-danger:hover{background:rgba(220,38,38,.55);color:#fff;border-color:rgba(248,113,113,.85)}
+    .ad-tl{position:absolute;top:16px;left:16px;z-index:3}
+    .ad-tr{
+      position:absolute;top:16px;right:16px;display:flex;gap:8px;z-index:3;
+      max-width:calc(100% - 100px);flex-wrap:wrap;justify-content:flex-end;
+    }
+    .ad-greet{
+      position:absolute;left:20px;right:20px;top:50%;transform:translateY(-50%);
+      color:#fff;text-align:center;display:flex;flex-direction:column;
+      align-items:center;gap:6px;pointer-events:none;z-index:2;
+    }
+    .ad-greet h1{
+      font-size:20px;font-weight:800;letter-spacing:-.3px;
+      line-height:1.15;
+      text-shadow:0 2px 14px rgba(0,0,0,.75),0 1px 3px rgba(0,0,0,.6);
+    }
+    .ad-greet p{
+      font-size:11.5px;opacity:.95;
+      text-shadow:0 1px 8px rgba(0,0,0,.7);
+    }
+    .ad-greet-pill{
+      display:inline-flex;align-items:center;gap:6px;
+      margin-top:6px;padding:6px 12px;
+      background:rgba(255,255,255,.12);
+      border-radius:99px;
+      color:#fff;font-size:11.5px;font-weight:600;
+      pointer-events:auto;
+    }
+
+    /* ---------- SECTIONS ---------- */
+    .ad-section{padding:16px 16px 0}
+
+    /* ---------- STAT GRID ---------- */
+    .ad-stat-grid{
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+      gap:12px;
+    }
+    .ad-stat-card{
+      background:#fff;border:1px solid var(--ln);border-radius:16px;
+      padding:14px 16px;display:flex;align-items:center;gap:12px;
+      box-shadow:0 4px 14px -10px rgba(15,23,42,.25);
+    }
+    .ad-stat-card.clickable{cursor:pointer;transition:.18s}
+    .ad-stat-card.clickable:hover{transform:translateY(-1px);border-color:#94a3b8}
+    .ad-stat-ico{
+      width:42px;height:42px;border-radius:12px;
+      display:grid;place-items:center;color:var(--ink);flex-shrink:0;font-size:18px;
+    }
+    .ad-stat-val{font-size:19px;font-weight:800;line-height:1.15}
+    .ad-stat-lbl{
+      font-size:10px;font-weight:700;letter-spacing:.5px;
+      text-transform:uppercase;color:var(--mut);margin-top:2px;
+    }
+    .ad-stat-trend{
+      font-size:10px;color:#10b981;font-weight:700;margin-top:4px;
+      display:flex;align-items:center;gap:3px;
+    }
+    @media (max-width:640px){
+      .ad-stat-grid{
+        grid-template-columns:repeat(2,minmax(0,1fr));
+        gap:10px;
+      }
+      .ad-stat-card{padding:12px 10px;gap:8px}
+      .ad-stat-ico{width:34px;height:34px;font-size:16px}
+      .ad-stat-val{font-size:15px}
+      .ad-stat-lbl{font-size:9px;letter-spacing:.3px}
+      .ad-stat-trend{font-size:9px}
+    }
+
+    /* ---------- CARD ---------- */
+    .ad-card{
+      background:#fff;border:1px solid var(--ln);border-radius:16px;padding:16px;
+      box-shadow:0 4px 14px -10px rgba(15,23,42,.25);min-width:0;
+    }
+    .ad-card-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+    .ad-card-icon{
+      width:34px;height:34px;border-radius:10px;background:#f1f5f9;
+      display:grid;place-items:center;color:var(--ink);font-size:16px;flex-shrink:0;
+    }
+    .ad-card-title{flex:1;min-width:0}
+    .ad-card-title h3{font-size:15px;font-weight:800}
+    .ad-card-title p{font-size:11.5px;color:var(--mut);margin-top:1px}
+    .ad-card-badge{
+      font-style:normal;font-size:11px;font-weight:700;background:#f1f5f9;
+      border:1px solid var(--ln);border-radius:99px;padding:2px 9px;white-space:nowrap;
+    }
+    .ad-card-link{
+      background:none;border:0;font-size:12.5px;font-weight:700;color:var(--ink);
+      text-decoration:underline;text-underline-offset:3px;white-space:nowrap;
+    }
+
+    /* ---------- TWO COLUMNS ---------- */
+    .ad-two{
+      display:grid;grid-template-columns:minmax(0,1fr);gap:16px;
+    }
+    @media (min-width:900px){
+      .ad-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+
+    /* ---------- LIST / ROW ---------- */
+    .ad-list{display:flex;flex-direction:column}
+    .ad-row{
+      display:flex;align-items:center;gap:12px;padding:10px 4px;
+      border-bottom:1px solid #f1f5f9;
+    }
+    .ad-row:last-child{border-bottom:0}
+    .ad-row.clickable{cursor:pointer}
+    .ad-row.clickable:hover{background:var(--bg);border-radius:8px}
+    .ad-row>svg{color:#94a3b8;flex-shrink:0}
+    .ad-row-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+    .ad-row-body b{
+      font-size:13.5px;font-weight:700;
+      overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    }
+    .ad-row-body span{
+      font-size:12px;color:var(--mut);
+      overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    }
+    .ad-row small{font-size:11px;color:#94a3b8;white-space:nowrap}
+
+    /* ---------- AVATAR ---------- */
+    .ad-avatar{
+      border-radius:50%;overflow:hidden;background:var(--ink);color:#fff;
+      display:grid;place-items:center;font-weight:800;flex-shrink:0;font-size:14px;
+    }
+    .ad-avatar img{width:100%;height:100%;object-fit:cover}
+
+    /* ---------- EMPTY / SKELETON ---------- */
+    .ad-empty{
+      display:flex;flex-direction:column;align-items:center;gap:3px;
+      padding:20px 10px;border:1px dashed var(--ln);border-radius:12px;
+      background:var(--bg);text-align:center;
+    }
+    .ad-empty b{font-size:13px}
+    .ad-empty span{font-size:11.5px;color:var(--mut)}
+    .ad-sk{
+      height:56px;border-radius:12px;margin-bottom:8px;
+      background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%);
+      background-size:200% 100%;animation:ad-sk 1.5s infinite;
+    }
+    @keyframes ad-sk{to{background-position:-200% 0}}
+
+    /* ---------- ADVERTISEMENT / COUNTDOWN PREVIEW ---------- */
+    .ad-ad-hero{
+      display:grid;grid-template-columns:minmax(0,38%) 1fr;
+      border:1px solid var(--ln);border-radius:12px;overflow:hidden;
+      background:#f8fafc;
+    }
+    .ad-ad-img{background:#f3f4f6;min-height:200px}
+    .ad-ad-img img{
+      width:100%;height:100%;min-height:200px;object-fit:cover;display:block;
+    }
+    .ad-ad-img-placeholder{
+      height:100%;min-height:200px;display:grid;place-items:center;color:#94a3b8;
+    }
+    .ad-ad-body{
+      padding:18px;display:flex;flex-direction:column;gap:8px;
+    }
+    .ad-ad-kicker{
+      font-size:10px;font-weight:800;color:#2563eb;
+      letter-spacing:.08em;text-transform:uppercase;
+    }
+    .ad-ad-body h2{font-size:18px;font-weight:800;line-height:1.25}
+    .ad-ad-body p{
+      font-size:13px;color:var(--mut);line-height:1.55;white-space:pre-line;
+    }
+    .ad-ad-meta{
+      display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:#64748b;
+    }
+    .ad-ad-meta span{display:inline-flex;align-items:center;gap:5px}
+    .ad-ad-btn{
+      display:inline-flex;align-items:center;gap:6px;
+      margin-top:auto;width:fit-content;
+      background:var(--ink);color:#fff;border:0;border-radius:8px;
+      padding:8px 14px;font-size:12px;font-weight:700;
+    }
+    .ad-ad-btn:hover{opacity:.9}
+
+    .ad-ad-meta-row{
+      display:flex;justify-content:space-between;align-items:center;gap:10px;
+      margin-bottom:4px;
+    }
+    .ad-ad-subtitle{
+      font-size:12.5px;color:#334155;font-weight:600;margin:0;
+    }
+
+    .ad-status-pill{
+      font-size:10px;font-weight:800;letter-spacing:.4px;
+      text-transform:uppercase;padding:4px 9px;border-radius:99px;
+      flex-shrink:0;
+    }
+    .ad-status-pill.active{background:#ecfdf5;color:#059669}
+    .ad-status-pill.inactive{background:#f1f5f9;color:#94a3b8}
+
+    .ad-color-dot{
+      display:inline-block;width:10px;height:10px;border-radius:3px;
+      border:1px solid rgba(15,23,42,.15);margin-right:2px;
+    }
+
+    .ad-countdown-preview{
+      display:flex;align-items:center;gap:6px;
+      padding:12px;border-radius:10px;
+      background:#0f172a;color:#fff;
+      margin:6px 0;
+    }
+    .ad-countdown-cell{flex:1;text-align:center;min-width:0}
+    .ad-countdown-cell b{
+      display:block;font-size:18px;font-weight:800;
+      font-variant-numeric:tabular-nums;line-height:1;color:#fff;
+    }
+    .ad-countdown-cell small{
+      display:block;font-size:9px;font-weight:700;
+      letter-spacing:.6px;text-transform:uppercase;
+      color:rgba(255,255,255,.65);margin-top:3px;
+    }
+    .ad-countdown-sep{
+      color:rgba(255,255,255,.35);font-size:16px;font-weight:800;margin-top:-6px;
+    }
+    .ad-countdown-done{
+      padding:10px 12px;border-radius:10px;
+      background:#fef2f2;color:#b91c1c;
+      font-size:12px;font-weight:700;
+      text-align:center;margin:6px 0;
+    }
+
+    @media (max-width:800px){
+      .ad-ad-hero{grid-template-columns:1fr}
+      .ad-ad-img,.ad-ad-img img,.ad-ad-img-placeholder{min-height:180px}
+    }
+    @media (max-width:640px){
+      .ad-countdown-cell b{font-size:15px}
+      .ad-countdown-cell small{font-size:8px}
+      .ad-countdown-preview{padding:10px;gap:4px}
+    }
+
+    /* ---------- QUICK ACTIONS ---------- */
+    .ad-quickgrid{
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+      gap:10px;
+    }
+    .ad-quickgrid button{
+      display:flex;align-items:center;gap:8px;padding:10px 12px;
+      border:1px solid var(--ln);background:#fff;border-radius:12px;
+      font-size:12px;font-weight:600;color:#334155;cursor:pointer;
+      transition:.18s;text-align:left;
+      min-width:0;
+    }
+    .ad-quickgrid button span,
+    .ad-quickgrid button{
+      overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    }
+    .ad-quickgrid button:hover{
+      background:var(--ink);color:#fff;border-color:transparent;
+    }
+    .ad-quickgrid button svg{flex-shrink:0}
+
+    /* 2 columns from 480px down to 640px */
+    @media (max-width:640px){
+      .ad-quickgrid{
+        grid-template-columns:repeat(2,minmax(0,1fr));
+        gap:8px;
+      }
+      .ad-quickgrid button{
+        padding:9px 10px;
+        font-size:11.5px;
+        gap:6px;
+      }
+      .ad-quickgrid button svg{width:14px;height:14px}
+    }
+
+    /* On really small phones, tighten further but keep 2 columns */
+    @media (max-width:400px){
+      .ad-quickgrid button{
+        padding:8px 9px;
+        font-size:11px;
+        gap:5px;
+      }
+      .ad-quickgrid button svg{width:13px;height:13px}
+    }
+
+    /* ---------- CHARTS ---------- */
+    .ad-chart-card{
+      background:#fff;border:1px solid var(--ln);border-radius:16px;padding:16px;
+      box-shadow:0 4px 14px -10px rgba(15,23,42,.25);
+    }
+    .ad-chart-head{
+      display:flex;justify-content:space-between;align-items:center;
+      margin-bottom:12px;
+    }
+    .ad-chart-head h3{
+      font-size:14px;font-weight:800;display:flex;align-items:center;gap:6px;
+    }
+    .ad-chart-head p{font-size:11px;color:var(--mut);margin-top:2px}
+    .ad-chart-box{height:190px;position:relative}
+
+    /* ---------- APPROVALS ---------- */
+    .ad-approval{
+      display:flex;align-items:center;gap:12px;padding:12px 4px;
+      border-bottom:1px solid #f1f5f9;
+    }
+    .ad-approval:last-child{border-bottom:0}
+    .ad-approval-actions{display:flex;gap:6px;flex-shrink:0}
+    .ad-btn-approve,.ad-btn-reject{
+      display:inline-flex;align-items:center;gap:4px;
+      padding:5px 10px;border-radius:8px;border:0;
+      font-size:11px;font-weight:700;
+    }
+    .ad-btn-approve{background:#10b981;color:#fff}
+    .ad-btn-approve:hover{background:#059669}
+    .ad-btn-reject{background:#fef2f2;color:#dc2626}
+    .ad-btn-reject:hover{background:#fee2e2}
+
+    /* ---------- PILLS ---------- */
+    .ad-pill{
+      font-size:10px;font-weight:800;letter-spacing:.4px;
+      text-transform:uppercase;padding:3px 8px;border-radius:99px;
+    }
+    .ad-pill.filled{background:#ecfdf5;color:#059669}
+    .ad-pill.vacant{background:#f1f5f9;color:#94a3b8}
+
+    /* ---------- HEALTH ---------- */
+    .ad-health-grid{
+      display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;
+    }
+    .ad-health-item{
+      background:#f8fafc;border:1px solid var(--ln);border-radius:10px;
+      padding:10px 12px;font-size:12px;
+      display:flex;align-items:center;gap:8px;color:#334155;
+    }
+    .ad-dot{
+      width:8px;height:8px;border-radius:50%;background:#10b981;
+      box-shadow:0 0 4px #10b981;flex-shrink:0;
+    }
+    .ad-health-item.warn .ad-dot{background:#f59e0b;box-shadow:none}
+    .ad-health-item.full{grid-column:1 / -1}
+
+    /* ---------- FOOTER ---------- */
+    .ad-foot{
+      margin:16px;padding:16px 24px;border:1px solid var(--ln);
+      background:#fff;border-radius:16px;
+      display:flex;flex-wrap:wrap;align-items:center;
+      justify-content:space-between;gap:12px;
+    }
+    .ad-foot>div{display:flex;flex-direction:column}
+    .ad-foot b{font-size:13px;font-weight:800}
+    .ad-foot small{font-size:11px;color:var(--mut)}
+    .ad-foot nav{display:flex;flex-wrap:wrap;gap:14px}
+    .ad-foot nav button{
+      background:none;border:0;font-size:12px;color:var(--mut);cursor:pointer;
+    }
+    .ad-foot nav button:hover{color:var(--ink);text-decoration:underline}
+    .ad-foot p{font-size:11px;color:var(--mut);width:100%;margin-top:8px;text-align:center}
+
+    /* ---------- ERROR ---------- */
+    .ad-error{
+      margin:16px;padding:12px 16px;border-radius:10px;
+      background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;
+      font-size:12px;font-weight:600;
+    }
+
+    /* ---------- MOBILE ---------- */
+    @media (max-width:640px){
+      .ad-hero{height:230px}
+      .ad-ib{height:34px;min-width:34px;padding:0 9px;gap:5px}
+      .ad-ib-label{font-size:11px}
+      .ad-greet h1{font-size:17px}
+      .ad-greet p{font-size:11px}
+      .ad-tl{top:12px;left:12px}
+      .ad-tr{top:12px;right:12px;gap:6px;max-width:calc(100% - 90px)}
+      .ad-section{padding:12px 12px 0}
+      .ad-foot{flex-direction:column;text-align:center}
+    }
+    `}</style>
+  );
+}
