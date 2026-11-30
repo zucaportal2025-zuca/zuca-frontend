@@ -857,7 +857,7 @@ function Register() {
                   }`}
                 >
                   <label htmlFor="phone">
-                    Phone number
+                    WhatsApp or Mpesa Phone number
                   </label>
 
                   <div className="input-shell">
@@ -869,7 +869,7 @@ function Register() {
                       id="phone"
                       type="tel"
                       inputMode="tel"
-                      placeholder="07XX XXX XXX (mpesa or whatsapp number will be better)"
+                      placeholder="07XX (Required for verification code/contriutions)"
                       value={phone}
                       onChange={(e) =>
                         setPhone(
