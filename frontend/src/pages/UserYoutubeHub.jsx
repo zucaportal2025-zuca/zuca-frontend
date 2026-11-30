@@ -94,6 +94,8 @@ function UserYoutubeHub() {
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
+    const [relatedVideos, setRelatedVideos] = useState([]);
+  const [relatedLoading, setRelatedLoading] = useState(false);
 
   // Suggestions
   const [suggestions, setSuggestions] = useState([]);
@@ -116,6 +118,20 @@ function UserYoutubeHub() {
   const suggestCacheRef = useRef(new Map());
 
   const currentYear = new Date().getFullYear();
+    const [upNextCount, setUpNextCount] = useState(8);
+  useEffect(() => {
+    const compute = () => {
+      const w = window.innerWidth;
+      if (w >= 1600) return 14;
+      if (w >= 1280) return 12;
+      if (w >= 1024) return 10;
+      return 8;
+    };
+    const onResize = () => setUpNextCount(compute());
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   // ---------- Load latest ----------
   const loadLatest = useCallback(async (force = false) => {
@@ -160,6 +176,29 @@ function UserYoutubeHub() {
   }, []);
 
   useEffect(() => { loadLatest(); }, [loadLatest]);
+    useEffect(() => {
+    if (!selectedVideo) return;
+    if (searchMode === "all") {
+      const vid = extractVideoId(selectedVideo.id) || selectedVideo.id;
+      setRelatedVideos([]);
+      setRelatedLoading(true);
+      publicApi
+        .get(
+          `/api/youtube/related?videoId=${encodeURIComponent(vid)}&title=${encodeURIComponent(
+            selectedVideo.title || ""
+          )}&maxResults=25`
+        )
+        .then((r) => {
+          const list = Array.isArray(r.data?.videos) ? r.data.videos : [];
+          setRelatedVideos(list.filter((v) => v.id !== vid));
+        })
+        .catch(() => setRelatedVideos([]))
+        .finally(() => setRelatedLoading(false));
+    } else {
+      setRelatedVideos([]);
+      setRelatedLoading(false);
+    }
+  }, [searchMode, selectedVideo]);
 
   // ---------- Search ----------
   const runSearch = useCallback(async (q, mode) => {
@@ -187,10 +226,10 @@ function UserYoutubeHub() {
       setSearchError("");
       setPage(1);
 
-      const endpoint =
-        mode === "all"
-          ? `/api/youtube/search-any?q=${encodeURIComponent(q.trim())}&maxResults=20`
-          : `/api/youtube/search?q=${encodeURIComponent(q.trim())}&maxResults=20`;
+     const endpoint =
+  mode === "all"
+    ? `/api/youtube/search-any?q=${encodeURIComponent(q.trim())}&maxResults=50`
+    : `/api/youtube/search?q=${encodeURIComponent(q.trim())}&maxResults=50`;
 
       console.log(`🔍 [${mode.toUpperCase()}] ${endpoint}`);
       const res = await publicApi.get(endpoint);
@@ -272,23 +311,20 @@ function UserYoutubeHub() {
     return [...new Set(titles)].slice(0, 6);
   };
 
-  const fetchRemoteSuggestions = async (q, mode) => {
-    if (!q || q.length < 2) return [];
-    const key = `${mode}:${q.toLowerCase()}`;
+  const fetchRemoteSuggestions = async (q) => {
+    if (!q || q.trim().length < 3) return [];
+    const key = q.trim().toLowerCase();
     if (suggestCacheRef.current.has(key)) {
       return suggestCacheRef.current.get(key);
     }
     try {
       setSuggestLoading(true);
-      const endpoint =
-        mode === "all"
-          ? `/api/youtube/search-any?q=${encodeURIComponent(q)}&maxResults=8`
-          : `/api/youtube/search?q=${encodeURIComponent(q)}&maxResults=8`;
-      const res = await publicApi.get(endpoint);
-      const vids = extractVideos(res.data);
-      const titles = [...new Set(vids.map((v) => v.title).filter(Boolean))].slice(0, 6);
-      suggestCacheRef.current.set(key, titles);
-      return titles;
+      const res = await publicApi.get(
+        `/api/youtube/suggest?q=${encodeURIComponent(q.trim())}`
+      );
+      const list = Array.isArray(res.data?.suggestions) ? res.data.suggestions : [];
+      suggestCacheRef.current.set(key, list);
+      return list;
     } catch {
       return [];
     } finally {
@@ -306,16 +342,16 @@ function UserYoutubeHub() {
     setActiveSuggestion(-1);
 
     if (suggestTimerRef.current) clearTimeout(suggestTimerRef.current);
-    if (value.trim().length >= 2) {
+    if (value.trim().length >= 3) {
       suggestTimerRef.current = setTimeout(async () => {
-        const remote = await fetchRemoteSuggestions(value, searchMode);
+        const remote = await fetchRemoteSuggestions(value);
         const localSet = new Set(local.map((t) => t.toLowerCase()));
         const merged = [
           ...local,
           ...remote.filter((t) => !localSet.has(t.toLowerCase())),
         ].slice(0, 10);
         setSuggestions(merged);
-      }, 350);
+      }, 300);
     }
   };
 
@@ -373,6 +409,28 @@ function UserYoutubeHub() {
     setLiked(false);
     history.pushState({ ytVideo: video.id }, "", `#watch=${video.id}`);
     pageScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+
+    if (searchMode !== "all") {
+      setRelatedVideos([]);
+      setRelatedLoading(false);
+      return;
+    }
+
+    const vid = extractVideoId(video.id) || video.id;
+    setRelatedVideos([]);
+    setRelatedLoading(true);
+    publicApi
+      .get(
+        `/api/youtube/related?videoId=${encodeURIComponent(vid)}&title=${encodeURIComponent(
+          video.title || ""
+        )}&maxResults=25`
+      )
+      .then((r) => {
+        const list = Array.isArray(r.data?.videos) ? r.data.videos : [];
+        setRelatedVideos(list.filter((v) => v.id !== vid));
+      })
+      .catch(() => setRelatedVideos([]))
+      .finally(() => setRelatedLoading(false));
   };
 
   const closeVideo = () => {
@@ -626,7 +684,18 @@ function UserYoutubeHub() {
 
             <div className="yt-recommended">
               <h3>Up next</h3>
-              {videos.filter((v) => v.id !== selectedVideo.id).slice(0, 8).map((v) => (
+              {searchMode === "all" && relatedLoading && (
+                <div className="yt-suggest-empty">
+                  <span className="yt-suggest-spin" /> Loading…
+                </div>
+              )}
+              {searchMode === "all" && !relatedLoading && relatedVideos.length === 0 && (
+                <div className="yt-suggest-empty">No related videos</div>
+              )}
+              {(searchMode === "all"
+                ? relatedVideos
+                : videos.filter((v) => v.id !== selectedVideo.id)
+              ).slice(0, upNextCount).map((v) => (
                 <button key={v.id} className="yt-recommended-item" onClick={() => openVideo(v)}>
                   <div className="yt-recommended-thumb">
                     <img src={upgradeThumb(v.thumbnail)} alt={v.title} loading="lazy" />
@@ -932,6 +1001,9 @@ function YtStyles() {
 
     /* WATCH PAGE */
     .yt-watch{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px}
+    @media (min-width:1600px){
+      .yt-watch{grid-template-columns:minmax(0,1fr) 400px;gap:32px}
+    }
     @media (max-width:1100px){
       .yt-watch{grid-template-columns:1fr}
       .yt-recommended{order:2}
@@ -991,6 +1063,16 @@ function YtStyles() {
 
     /* UP NEXT */
     .yt-recommended{display:flex;flex-direction:column;gap:10px}
+    @media (min-width:1101px){
+      .yt-recommended{
+        max-height:calc(100vh - 120px);
+        overflow-y:auto;
+        padding-right:4px;
+      }
+      .yt-recommended::-webkit-scrollbar{width:8px}
+      .yt-recommended::-webkit-scrollbar-thumb{background:#d4d4d4;border-radius:4px}
+      .yt-recommended::-webkit-scrollbar-thumb:hover{background:#b0b0b0}
+    }
     .yt-recommended h3{font-size:16px;font-weight:600;margin:0 0 4px}
     .yt-recommended-item{
       display:flex;gap:10px;padding:6px;border:0;background:transparent;
