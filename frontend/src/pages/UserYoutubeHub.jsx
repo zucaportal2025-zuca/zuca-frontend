@@ -50,6 +50,21 @@ const formatRelativeTime = (d) => {
   return `${Math.floor(days / 365)} year${days >= 730 ? "s" : ""} ago`;
 };
 
+const formatUpcoming = (iso) => {
+  if (!iso) return "soon";
+  const d = new Date(iso);
+  const diff = d.getTime() - Date.now();
+  if (diff <= 0) return "soon";
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return `in ${mins}m`;
+  const hours = Math.floor(diff / 3600000);
+  if (hours < 24) return `in ${hours}h`;
+  const days = Math.floor(diff / 86400000);
+  if (days < 7) return `in ${days}d`;
+  return `on ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+};
+
+
 const extractVideoId = (input) => {
   if (!input) return null;
   if (/^[\w-]{11}$/.test(input)) return input;
@@ -482,6 +497,14 @@ function UserYoutubeHub() {
   const totalPages = Math.max(1, Math.ceil(activeList.length / perPage));
   const visibleVideos = activeList.slice((page - 1) * perPage, page * perPage);
   const isRealYouTube = (id) => extractVideoId(id) !== null;
+     const getLiveState = (v) => {
+    if (!v) return "none";
+    if (v.isLive) return "live";
+    if (v.liveBroadcastContent === "live") return "live";
+    if (v.liveBroadcastContent === "upcoming") return "upcoming";
+    if (v.isUpcoming) return "upcoming";
+    return "none";
+  };
 
   if (loading) {
     return (
@@ -634,11 +657,26 @@ function UserYoutubeHub() {
               <div className="yt-watch-meta">
                 <h2>{selectedVideo.title}</h2>
                 <div className="yt-watch-sub">
+                  {getLiveState(selectedVideo) === "live" && (
+                    <span className="yt-live-indicator">
+                      <span className="yt-live-dot-sm" /> LIVE
+                    </span>
+                  )}
+                  {getLiveState(selectedVideo) === "upcoming" && (
+                    <span className="yt-upcoming-indicator">UPCOMING</span>
+                  )}
                   {selectedVideo.channelTitle && (
                     <span className="yt-channel-tag">{selectedVideo.channelTitle}</span>
                   )}
                   <span><FiEye /> {formatNumber(selectedVideo.views)} views</span>
-                  <span><FiClock /> {formatRelativeTime(selectedVideo.publishedAt)}</span>
+                  <span>
+                    <FiClock />{" "}
+                    {getLiveState(selectedVideo) === "live"
+                      ? "Live now"
+                      : getLiveState(selectedVideo) === "upcoming"
+                      ? `Premieres ${formatUpcoming(selectedVideo.scheduledStartTime)}`
+                      : formatRelativeTime(selectedVideo.publishedAt)}
+                  </span>
                 </div>
 
                 <div className="yt-watch-actions">
@@ -699,11 +737,23 @@ function UserYoutubeHub() {
                 <button key={v.id} className="yt-recommended-item" onClick={() => openVideo(v)}>
                   <div className="yt-recommended-thumb">
                     <img src={upgradeThumb(v.thumbnail)} alt={v.title} loading="lazy" />
+                    {getLiveState(v) === "live" && (
+                      <span className="yt-badge-live">LIVE</span>
+                    )}
+                    {getLiveState(v) === "upcoming" && (
+                      <span className="yt-badge-upcoming">UPCOMING</span>
+                    )}
                   </div>
                   <div className="yt-recommended-meta">
                     <b>{v.title}</b>
                     <span>{v.channelTitle || "ZUCA"}</span>
-                    <span>{formatNumber(v.views)} views · {formatRelativeTime(v.publishedAt)}</span>
+                    <span className={getLiveState(v) === "live" ? "yt-live-text" : ""}>
+                      {getLiveState(v) === "live"
+                        ? "Live now"
+                        : getLiveState(v) === "upcoming"
+                        ? `Premieres ${formatUpcoming(v.scheduledStartTime)}`
+                        : `${formatNumber(v.views)} views · ${formatRelativeTime(v.publishedAt)}`}
+                    </span>
                   </div>
                 </button>
               ))}
@@ -775,7 +825,12 @@ function UserYoutubeHub() {
                     >
                       <button className="yt-card-thumb" onClick={() => openVideo(video)} aria-label={`Play ${video.title}`}>
                         <img src={upgradeThumb(video.thumbnail)} alt={video.title} loading="lazy" />
-                        {video.isLive && <span className="yt-badge-live">LIVE</span>}
+                                             {getLiveState(video) === "live" && (
+                          <span className="yt-badge-live">LIVE</span>
+                        )}
+                        {getLiveState(video) === "upcoming" && (
+                          <span className="yt-badge-upcoming">UPCOMING</span>
+                        )}
                         <span className="yt-play-hover"><FiPlay /></span>
                       </button>
                       <div className="yt-card-info">
@@ -786,7 +841,14 @@ function UserYoutubeHub() {
                         <div className="yt-card-stats">
                           <span><FiEye /> {formatNumber(video.views)}</span>
                           <span><FiThumbsUp /> {formatNumber(video.likes)}</span>
-                          <span><FiClock /> {formatRelativeTime(video.publishedAt)}</span>
+                                                   <span className={getLiveState(video) === "live" ? "yt-live-text" : ""}>
+                            <FiClock />{" "}
+                            {getLiveState(video) === "live"
+                              ? "Live now"
+                              : getLiveState(video) === "upcoming"
+                              ? `Premieres ${formatUpcoming(video.scheduledStartTime)}`
+                              : formatRelativeTime(video.publishedAt)}
+                          </span>
                         </div>
                         <div className="yt-card-actions">
                           <button className="yt-chip yt-chip-primary" onClick={() => openVideo(video)}>
@@ -1080,6 +1142,7 @@ function YtStyles() {
     }
     .yt-recommended-item:hover{background:var(--yt-hover)}
     .yt-recommended-thumb{
+      position:relative;
       width:160px;flex-shrink:0;aspect-ratio:16/9;border-radius:8px;
       overflow:hidden;background:#eee;
     }
@@ -1161,10 +1224,31 @@ function YtStyles() {
       opacity:0;transition:opacity .15s ease;
     }
     .yt-card-thumb:hover .yt-play-hover{opacity:1}
-    .yt-badge-live{
-      position:absolute;top:8px;left:8px;
-      background:#dc2626;color:#fff;font-size:10px;font-weight:700;
-      padding:3px 6px;border-radius:4px;
+    .yt-badge-live,
+    .yt-badge-upcoming{
+      position:absolute;bottom:8px;left:8px;
+      color:#fff;font-size:11px;font-weight:700;letter-spacing:.3px;
+      padding:3px 6px;border-radius:2px;
+      text-transform:uppercase;line-height:1;
+    }
+    .yt-badge-live{background:#cc0000;}
+    .yt-badge-upcoming{background:rgba(0,0,0,.8);}
+    .yt-live-text{color:#cc0000;font-weight:600;}
+    .yt-live-indicator{
+      display:inline-flex;align-items:center;gap:6px;
+      background:#cc0000;color:#fff;
+      padding:2px 8px;border-radius:3px;
+      font-size:12px;font-weight:700;letter-spacing:.3px;
+    }
+    .yt-live-dot-sm{
+      width:6px;height:6px;border-radius:50%;background:#fff;
+      animation:yt-blink 1.2s infinite;
+    }
+    .yt-upcoming-indicator{
+      display:inline-flex;align-items:center;
+      background:rgba(0,0,0,.8);color:#fff;
+      padding:2px 8px;border-radius:3px;
+      font-size:12px;font-weight:700;letter-spacing:.3px;
     }
     .yt-card-info{padding:12px;display:flex;flex-direction:column;gap:6px}
     .yt-card-info h4{
