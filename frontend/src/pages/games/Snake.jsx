@@ -1,1087 +1,727 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 
-function Snake() {
-  const navigate = useNavigate();
-  const [gameStarted, setGameStarted] = useState(false);
-  const [gameOver, setGameOver] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
-  const [wasPausedBySystem, setWasPausedBySystem] = useState(false);
-  const [score, setScore] = useState(0);
-  const [highScore, setHighScore] = useState(() => {
-    const saved = localStorage.getItem("snakeHighScore");
-    return saved ? parseInt(saved) : 0;
-  });
-  const [difficulty, setDifficulty] = useState(() => {
-    const saved = localStorage.getItem("snakeDifficulty");
-    return saved || null;
-  });
-  const [attemptsLeft, setAttemptsLeft] = useState(1);
-  
-  // Game state
-  const [snake, setSnake] = useState(() => {
-    const saved = localStorage.getItem("snakeGameState");
-    if (saved && !gameOver) {
-      const parsed = JSON.parse(saved);
-      return parsed.snake || [
-        { x: 10, y: 10 },
-        { x: 9, y: 10 },
-        { x: 8, y: 10 },
-        { x: 7, y: 10 }
-      ];
-    }
-    return [
-      { x: 10, y: 10 },
-      { x: 9, y: 10 },
-      { x: 8, y: 10 },
-      { x: 7, y: 10 }
-    ];
-  });
-  
-  const [food, setFood] = useState(null);
-  const [direction, setDirection] = useState("RIGHT");
-  const [nextDirection, setNextDirection] = useState("RIGHT");
-  const [speed, setSpeed] = useState(150);
-  
-  const gameLoopRef = useRef(null);
-  const boardSize = 23;
-  
-  
-  // Difficulty settings
-  const difficultySettings = {
-    easy: { speed: 250, baseScore: 5, color: "#22c55e", name: "Easy", icon: "🟢" },
-    medium: { speed: 150, baseScore: 10, color: "#f59e0b", name: "Medium", icon: "🟡" },
-    hard: { speed: 90, baseScore: 15, color: "#ef4444", name: "Hard", icon: "🔴" }
-  };
-  
-  // Show temporary message
-  const showTempMessage = (message, type = "info") => {
-    const colors = {
-      success: "#22c55e",
-      error: "#ef4444",
-      info: "#3b82f6",
-      warning: "#f59e0b"
-    };
-    
-    const msgDiv = document.createElement('div');
-    msgDiv.textContent = message;
-    msgDiv.style.position = "fixed";
-    msgDiv.style.bottom = "20px";
-    msgDiv.style.left = "50%";
-    msgDiv.style.transform = "translateX(-50%)";
-    msgDiv.style.background = colors[type];
-    msgDiv.style.color = "white";
-    msgDiv.style.padding = "10px 20px";
-    msgDiv.style.borderRadius = "30px";
-    msgDiv.style.fontSize = "13px";
-    msgDiv.style.zIndex = "10000";
-    msgDiv.style.fontWeight = "600";
-    msgDiv.style.boxShadow = "0 4px 15px rgba(0,0,0,0.2)";
-    document.body.appendChild(msgDiv);
-    
-    setTimeout(() => {
-      if (document.body.contains(msgDiv)) {
-        msgDiv.remove();
-      }
-    }, 2500);
-  };
-  
-  // Save game state to localStorage
-  const saveGameState = useCallback(() => {
-    if (gameStarted && !gameOver && !isPaused) {
-      const gameState = {
-        snake: snake,
-        food: food,
-        direction: direction,
-        nextDirection: nextDirection,
-        score: score,
-        difficulty: difficulty,
-        speed: speed,
-        timestamp: Date.now()
-      };
-      localStorage.setItem("snakeGameState", JSON.stringify(gameState));
-    }
-  }, [gameStarted, gameOver, isPaused, snake, food, direction, nextDirection, score, difficulty, speed]);
-  
-  // Load saved game state on mount
-  useEffect(() => {
-    const savedState = localStorage.getItem("snakeGameState");
-    if (savedState && !gameStarted && !gameOver) {
-      const parsed = JSON.parse(savedState);
-      // Check if saved state is less than 1 hour old
-      if (Date.now() - parsed.timestamp < 3600000) {
-        setSnake(parsed.snake);
-        setFood(parsed.food);
-        setDirection(parsed.direction);
-        setNextDirection(parsed.nextDirection);
-        setScore(parsed.score);
-        setDifficulty(parsed.difficulty);
-        setSpeed(parsed.speed);
-        setGameStarted(true);
-        showTempMessage("🎮 Game restored from previous session!", "success");
-      }
-    }
-  }, []);
-  
-  // Save state on changes
-  useEffect(() => {
-    saveGameState();
-  }, [saveGameState]);
-  
-  // Generate random food position
-  const generateRandomFood = useCallback((currentSnake) => {
-    if (!currentSnake || currentSnake.length === 0) {
-      return { x: 15, y: 10 };
-    }
-    
-    const availablePositions = [];
-    for (let y = 0; y < boardSize; y++) {
-      for (let x = 0; x < boardSize; x++) {
-        const isOnSnake = currentSnake.some(segment => 
-          segment.x === x && segment.y === y
-        );
-        if (!isOnSnake) {
-          availablePositions.push({ x, y });
-        }
-      }
-    }
-    
-    if (availablePositions.length === 0) {
-      return null;
-    }
-    
-    const randomIndex = Math.floor(Math.random() * availablePositions.length);
-    return availablePositions[randomIndex];
-  }, [boardSize]);
-  
-  // Reset game
-  const resetGame = () => {
-    const initialSnake = [
-      { x: 10, y: 10 },
-      { x: 9, y: 10 },
-      { x: 8, y: 10 },
-      { x: 7, y: 10 }
-    ];
-    setSnake(initialSnake);
-    setDirection("RIGHT");
-    setNextDirection("RIGHT");
-    setScore(0);
-    setGameOver(false);
-    setGameStarted(true);
-    setIsPaused(false);
-    setWasPausedBySystem(false);
-    setAttemptsLeft(1);
-    
-    const newFood = generateRandomFood(initialSnake);
-    setFood(newFood);
-    
-    if (difficulty) {
-      setSpeed(difficultySettings[difficulty].speed);
-    }
-    
-    localStorage.removeItem("snakeGameState");
-  };
-  
-  // Second chance
-  const useSecondChance = () => {
-    if (attemptsLeft > 0) {
-      setAttemptsLeft(0);
-      setGameOver(false);
-      setGameStarted(true);
-      setIsPaused(false);
-      setWasPausedBySystem(false);
-      
-      if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-      gameLoopRef.current = setInterval(moveSnake, speed);
-      
-      showTempMessage("💪 Second chance! Continue playing!", "success");
-    }
-  };
-  
-  // Start game with difficulty
-  const startWithDifficulty = (level) => {
-    setDifficulty(level);
-    localStorage.setItem("snakeDifficulty", level);
-    const initialSnake = [
-      { x: 10, y: 10 },
-      { x: 9, y: 10 },
-      { x: 8, y: 10 },
-      { x: 7, y: 10 }
-    ];
-    setSnake(initialSnake);
-    setDirection("RIGHT");
-    setNextDirection("RIGHT");
-    setScore(0);
-    setGameOver(false);
-    setGameStarted(true);
-    setIsPaused(false);
-    setWasPausedBySystem(false);
-    setAttemptsLeft(1);
-    
-    const newFood = generateRandomFood(initialSnake);
-    setFood(newFood);
-    setSpeed(difficultySettings[level].speed);
-    
-    localStorage.removeItem("snakeGameState");
-  };
-  
-  // Pause game
-  const togglePause = () => {
-    if (!gameStarted || gameOver) return;
-    
-    setIsPaused(!isPaused);
-    setWasPausedBySystem(false);
-    
-    if (!isPaused) {
-      if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-      showTempMessage("⏸️ Game Paused", "info");
-    } else {
-      if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-      gameLoopRef.current = setInterval(moveSnake, speed);
-      showTempMessage("▶️ Game Resumed", "success");
-    }
-  };
-  
-  // Move snake
-  const moveSnake = useCallback(() => {
-    if (isPaused || gameOver) return;
-    
-    setDirection(nextDirection);
-    
-    const currentDirection = nextDirection;
-    const head = snake[0];
-    let newHead = { ...head };
-    
-    switch (currentDirection) {
-      case "RIGHT": newHead.x += 1; break;
-      case "LEFT": newHead.x -= 1; break;
-      case "UP": newHead.y -= 1; break;
-      case "DOWN": newHead.y += 1; break;
-      default: break;
-    }
-    
-    // Check collision with walls
-    if (newHead.x < 0 || newHead.x >= boardSize || newHead.y < 0 || newHead.y >= boardSize) {
-      if (attemptsLeft > 0) {
-        setGameOver(true);
-        showTempMessage("💀 Game Over! You have a second chance!", "warning");
-        return;
-      } else {
-        setGameOver(true);
-        setGameStarted(false);
-        if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-        localStorage.removeItem("snakeGameState");
-        showTempMessage(`💀 Game Over! Final Score: ${score}`, "error");
-      }
-      return;
-    }
-    
-    if (!food) {
-      const newFood = generateRandomFood(snake);
-      setFood(newFood);
-      return;
-    }
-    
-    const isEating = newHead.x === food.x && newHead.y === food.y;
-    
-    let newSnake;
-    const pointsEarned = difficultySettings[difficulty]?.baseScore || 10;
-    
-    if (isEating) {
-      newSnake = [newHead, ...snake];
-      const newScore = score + pointsEarned;
-      setScore(newScore);
-      
-      const newFood = generateRandomFood(newSnake);
-      if (newFood === null) {
-        if (attemptsLeft > 0) {
-          setGameOver(true);
-          showTempMessage("🎉 Almost filled the board! Second chance available!", "warning");
-          return;
-        } else {
-          setGameOver(true);
-          setGameStarted(false);
-          if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-          return;
-        }
-      }
-      setFood(newFood);
-      
-      if ((score + pointsEarned) % 100 < pointsEarned && speed > 60) {
-        setSpeed(prev => Math.max(60, prev - 5));
-        showTempMessage(`⚡ Speed increased!`, "info");
-      }
-    } else {
-      newSnake = [newHead, ...snake.slice(0, -1)];
-    }
-    
-    const headCollision = newSnake.slice(1).some(segment => 
-      segment.x === newHead.x && segment.y === newHead.y
-    );
-    
-    if (headCollision) {
-      if (attemptsLeft > 0) {
-        setGameOver(true);
-        showTempMessage("💥 You crashed! Second chance available!", "warning");
-        return;
-      } else {
-        setGameOver(true);
-        setGameStarted(false);
-        if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-        localStorage.removeItem("snakeGameState");
-        showTempMessage(`💥 Game Over! Final Score: ${score}`, "error");
-      }
-      return;
-    }
-    
-    setSnake(newSnake);
-  }, [snake, food, nextDirection, difficulty, score, generateRandomFood, difficultySettings, speed, isPaused, gameOver, attemptsLeft]);
-  
-  // Handle keyboard controls (desktop)
-  useEffect(() => {
-    const handleKeyPress = (e) => {
-      if (!gameStarted || gameOver || isPaused) return;
-      
-      const key = e.key;
-      const opposite = {
-        "ArrowUp": "DOWN",
-        "ArrowDown": "UP",
-        "ArrowLeft": "RIGHT",
-        "ArrowRight": "LEFT"
-      };
-      
-      let newDir = null;
-      if (key === "ArrowUp") newDir = "UP";
-      if (key === "ArrowDown") newDir = "DOWN";
-      if (key === "ArrowLeft") newDir = "LEFT";
-      if (key === "ArrowRight") newDir = "RIGHT";
-      
-      if (newDir && opposite[key] !== direction) {
-        setNextDirection(newDir);
-        e.preventDefault();
-      }
-      
-      if (key === " " || key === "Space" || key === "p" || key === "P") {
-        togglePause();
-        e.preventDefault();
-      }
-    };
-    
-    window.addEventListener("keydown", handleKeyPress);
-    return () => window.removeEventListener("keydown", handleKeyPress);
-  }, [gameStarted, gameOver, direction, isPaused]);
-  
-  // Game loop
-  useEffect(() => {
-    if (gameStarted && !gameOver && !isPaused && food) {
-      if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-      gameLoopRef.current = setInterval(moveSnake, speed);
-    }
-    
-    return () => {
-      if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-    };
-  }, [gameStarted, gameOver, moveSnake, speed, food, isPaused]);
-  
-  // Enhanced visibility change handler (handles phone calls, tab switches, etc.)
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        if (gameStarted && !gameOver && !isPaused) {
-          setIsPaused(true);
-          setWasPausedBySystem(true);
-          if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-          showTempMessage("📞 Game paused - Phone call or app switch detected", "warning");
-        }
-      } else {
-        if (wasPausedBySystem && isPaused && gameStarted && !gameOver) {
-          const resumePrompt = document.createElement('div');
-          resumePrompt.innerHTML = `
-            <div style="
-              position: fixed;
-              bottom: 80px;
-              left: 50%;
-              transform: translateX(-50%);
-              background: #1e293b;
-              color: white;
-              padding: 12px 20px;
-              border-radius: 30px;
-              font-size: 13px;
-              z-index: 10000;
-              display: flex;
-              gap: 12px;
-              align-items: center;
-              box-shadow: 0 4px 15px rgba(0,0,0,0.3);
-            ">
-              <span>📱 Welcome back!</span>
-              <button id="resumeGameBtn" style="
-                background: #22c55e;
-                border: none;
-                padding: 6px 16px;
-                border-radius: 25px;
-                color: white;
-                font-weight: bold;
-                cursor: pointer;
-              ">Resume Game ▶️</button>
-            </div>
-          `;
-          document.body.appendChild(resumePrompt);
-          
-          const resumeBtn = document.getElementById('resumeGameBtn');
-          if (resumeBtn) {
-            resumeBtn.onclick = () => {
-              setIsPaused(false);
-              setWasPausedBySystem(false);
-              if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-              gameLoopRef.current = setInterval(moveSnake, speed);
-              resumePrompt.remove();
-              showTempMessage("▶️ Game Resumed", "success");
-            };
-          }
-          
-          setTimeout(() => {
-            if (document.body.contains(resumePrompt)) {
-              resumePrompt.remove();
-            }
-          }, 10000);
-        }
-      }
-    };
-    
-    const handlePageHide = () => {
-      if (gameStarted && !gameOver && !isPaused) {
-        setIsPaused(true);
-        setWasPausedBySystem(true);
-        if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-      }
-    };
-    
-    const handleWindowBlur = () => {
-      if (gameStarted && !gameOver && !isPaused) {
-        setIsPaused(true);
-        setWasPausedBySystem(true);
-        if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-      }
-    };
-    
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("pagehide", handlePageHide);
-    window.addEventListener("blur", handleWindowBlur);
-    
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("pagehide", handlePageHide);
-      window.removeEventListener("blur", handleWindowBlur);
-    };
-  }, [gameStarted, gameOver, isPaused, wasPausedBySystem, moveSnake, speed]);
-  
-  // Update high score
-  useEffect(() => {
-    if (score > highScore) {
-      setHighScore(score);
-      localStorage.setItem("snakeHighScore", score.toString());
-      if (score > 0) {
-        showTempMessage(`🏆 New High Score: ${score}! 🏆`, "success");
-      }
-    }
-  }, [score, highScore]);
-  
-  // Touch controls
-  const handleTouchDirection = (dir) => {
-    if (!gameStarted || gameOver || isPaused) return;
-    
-    const opposite = {
-      "UP": "DOWN", "DOWN": "UP", "LEFT": "RIGHT", "RIGHT": "LEFT"
-    };
-    
-    if (opposite[dir] !== direction) {
-      setNextDirection(dir);
-    }
-  };
-  
-  // Difficulty selection screen
-  if (!difficulty && !gameStarted) {
-    return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        style={styles.container}
-      >
-        <div style={styles.header}>
-          <button onClick={() => navigate('/games')} style={styles.backButton}>
-            ← Back
-          </button>
-          <h1 style={styles.title}>🐍 Snake Game</h1>
-        </div>
-        
-        <div style={styles.difficultyContainer}>
-          <h2 style={styles.difficultyTitle}>Select Difficulty</h2>
-          <div style={styles.difficultyButtons}>
-            {Object.entries(difficultySettings).map(([key, setting]) => (
-              <button 
-                key={key}
-                style={{...styles.difficultyBtn, background: setting.color}}
-                onClick={() => startWithDifficulty(key)}
-              >
-                <span style={styles.difficultyEmoji}>{setting.icon}</span>
-                <span style={styles.difficultyText}>{setting.name}</span>
-                <span style={styles.difficultySpeed}>
-                  {key === 'easy' ? '🐌 Very Slow' : key === 'medium' ? '⚡ Normal' : '🚀 Fast'}
-                </span>
-              </button>
-            ))}
-          </div>
-          <p style={styles.difficultyNote}>🎮 Tap buttons to control the snake</p>
-          <p style={styles.difficultyNote}>⏸️ Use pause button to pause game</p>
-          <p style={styles.difficultyNote}>📞 Auto-pauses on phone calls</p>
-          <p style={styles.difficultyNote}>💪 One second chance per game</p>
-        </div>
-      </motion.div>
-    );
-  }
-  
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      style={styles.container}
-    >
-      <div style={styles.header}>
-        <button onClick={() => {
-          setDifficulty(null);
-          setGameStarted(false);
-          if (gameLoopRef.current) clearInterval(gameLoopRef.current);
-          localStorage.removeItem("snakeGameState");
-          localStorage.removeItem("snakeDifficulty");
-        }} style={styles.backButton}>
-          ← Change
-        </button>
-        <div style={styles.scoreHeader}>
-          <button onClick={togglePause} style={styles.pauseButton}>
-            {isPaused ? "▶️" : "⏸️"}
-          </button>
-          <div style={styles.scoreBadge}>
-            🎯 {score}
-          </div>
-          <div style={styles.scoreBadge}>
-            🏆 {highScore}
-          </div>
-          <div style={{...styles.scoreBadge, background: difficultySettings[difficulty]?.color}}>
-            {difficultySettings[difficulty]?.icon} {difficultySettings[difficulty]?.name}
-          </div>
-        </div>
-      </div>
-      
-      <div style={styles.gameContainer}>
-        {/* Game Board */}
-        <div style={styles.boardWrapper}>
-          <div style={styles.board}>
-            {Array(boardSize).fill().map((_, row) => (
-              <div key={row} style={styles.row}>
-                {Array(boardSize).fill().map((_, col) => {
-                  const isSnake = snake.some(segment => segment.x === col && segment.y === row);
-                  const isFood = food && food.x === col && food.y === row;
-                  const isHead = snake[0]?.x === col && snake[0]?.y === row;
-                  
-                  let cellStyle = { ...styles.cell };
-                  if (isSnake) {
-                    cellStyle = { ...cellStyle, ...styles.snakeCell };
-                    if (isHead) {
-                      cellStyle = { ...cellStyle, ...styles.headCell };
-                    }
-                  }
-                  if (isFood && !isSnake) {
-                    cellStyle = { ...cellStyle, ...styles.foodCell };
-                  }
-                  
-                  return (
-                    <div key={col} style={cellStyle}>
-                      {isFood && !isSnake && "🍎"}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        </div>
-        
-        {/* Pause Overlay */}
-        <AnimatePresence>
-          {isPaused && !gameOver && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              style={styles.pauseOverlay}
-            >
-              <div style={styles.pauseContent}>
-                <div style={styles.pauseIcon}>⏸️</div>
-                <h2 style={styles.pauseTitle}>Game Paused</h2>
-                <p style={styles.pauseText}>Tap ▶️ button to resume</p>
-                <button onClick={togglePause} style={styles.resumeButton}>
-                  Resume Game
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-        
-        {/* Touch Controls */}
-        <div style={styles.touchControls}>
-          <button 
-            style={styles.controlBtnUp} 
-            onClick={() => handleTouchDirection("UP")}
-            onTouchStart={() => handleTouchDirection("UP")}
-            disabled={isPaused}
-          >
-            ▲
-          </button>
-          <div style={styles.controlRow}>
-            <button 
-              style={styles.controlBtn} 
-              onClick={() => handleTouchDirection("LEFT")}
-              onTouchStart={() => handleTouchDirection("LEFT")}
-              disabled={isPaused}
-            >
-              ◀
-            </button>
-            <button 
-              style={styles.controlBtn} 
-              onClick={() => handleTouchDirection("DOWN")}
-              onTouchStart={() => handleTouchDirection("DOWN")}
-              disabled={isPaused}
-            >
-              ▼
-            </button>
-            <button 
-              style={styles.controlBtn} 
-              onClick={() => handleTouchDirection("RIGHT")}
-              onTouchStart={() => handleTouchDirection("RIGHT")}
-              disabled={isPaused}
-            >
-              ▶
-            </button>
-          </div>
-          <p style={styles.controlHint}>Tap buttons to move | ⏸️ to pause</p>
-          {attemptsLeft > 0 && !gameOver && (
-            <p style={styles.attemptsHint}>💪 {attemptsLeft} second chance available</p>
-          )}
-        </div>
-        
-        {/* Game Over Modal with Second Chance */}
-        <AnimatePresence>
-          {gameOver && (
-            <motion.div
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.8, opacity: 0 }}
-              style={styles.gameOverModal}
-            >
-              <div style={styles.gameOverContent}>
-                <div style={styles.gameOverIcon}>💀</div>
-                <h2 style={styles.gameOverTitle}>Game Over!</h2>
-                <p style={styles.gameOverScore}>Score: {score}</p>
-                {score === highScore && score > 0 && (
-                  <p style={styles.newHighScore}>🎉 New High Score! 🎉</p>
-                )}
-                {attemptsLeft > 0 && (
-                  <div style={styles.secondChanceContainer}>
-                    <p style={styles.secondChanceText}>💪 You have a second chance!</p>
-                    <button onClick={useSecondChance} style={styles.secondChanceBtn}>
-                      Continue Playing →
-                    </button>
-                  </div>
-                )}
-                <div style={styles.gameOverButtons}>
-                  <button onClick={resetGame} style={styles.playAgainBtn}>
-                    Play Again
-                  </button>
-                  <button onClick={() => {
-                    setDifficulty(null);
-                    setGameStarted(false);
-                    localStorage.removeItem("snakeGameState");
-                    localStorage.removeItem("snakeDifficulty");
-                  }} style={styles.changeDifficultyBtn}>
-                    Change Difficulty
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </motion.div>
-  );
-}
+const BOARD_SIZE = 23;
+const STORAGE_KEYS = {
+  highScore: "snakeHighScore",
+  difficulty: "snakeDifficulty",
+  game: "snakeGameState",
+};
 
-const styles = {
-  container: {
-    minHeight: "100vh",
-    background: "linear-gradient(135deg, #f5f5f5 0%, #e0e0e0 100%)",
-    padding: "12px",
-    paddingTop: "60px",
-    fontFamily: "'Inter', sans-serif",
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    overflow: "hidden",
-    position: "fixed",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+const DIFFICULTIES = {
+  easy: {
+    name: "Easy",
+    description: "A relaxed pace for beginners",
+    speed: 220,
+    points: 5,
+    color: "#15803d",
   },
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    width: "100%",
-    maxWidth: "500px",
-    marginBottom: "15px",
-    flexWrap: "wrap",
-    gap: "10px",
-    flexShrink: 0,
+  medium: {
+    name: "Medium",
+    description: "A balanced challenge",
+    speed: 150,
+    points: 10,
+    color: "#1d4ed8",
   },
-  backButton: {
-    padding: "8px 16px",
-    background: "rgba(0,0,0,0.1)",
-    border: "1px solid rgba(0,0,0,0.2)",
-    borderRadius: "8px",
-    cursor: "pointer",
-    fontSize: "14px",
-    color: "black",
-    fontWeight: "500",
-  },
-  title: {
-    fontSize: "22px",
-    fontWeight: "700",
-    color: "black",
-    margin: 0,
-  },
-  scoreHeader: {
-    display: "flex",
-    gap: "8px",
-    alignItems: "center",
-  },
-  pauseButton: {
-    background: "rgba(0,0,0,0.3)",
-    border: "none",
-    borderRadius: "20px",
-    padding: "5px 12px",
-    cursor: "pointer",
-    fontSize: "18px",
-    color: "white",
-    minWidth: "48px",
-    minHeight: "36px",
-  },
-  scoreBadge: {
-    background: "rgba(0,0,0,0.3)",
-    padding: "5px 12px",
-    borderRadius: "20px",
-    color: "white",
-    fontSize: "14px",
-    fontWeight: "600",
-  },
-  gameContainer: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    width: "100%",
-    maxWidth: "500px",
-    position: "relative",
-    flex: 1,
-    justifyContent: "center",
-  },
-  boardWrapper: {
-    background: "#1a1a2e",
-    borderRadius: "16px",
-    padding: "8px",
-    boxShadow: "0 20px 35px -8px rgba(0,0,0,0.3)",
-    overflow: "hidden",
-    flexShrink: 0,
-    position: "relative",
-  },
-  board: {
-    display: "flex",
-    flexDirection: "column",
-    margin: "0 auto",
-  },
-  row: {
-    display: "flex",
-  },
-  cell: {
-    width: "clamp(14px, 4vw, 24px)",
-    height: "clamp(14px, 4vw, 24px)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: "clamp(8px, 2.5vw, 14px)",
-    border: "1px solid rgba(255,255,255,0.05)",
-    transition: "all 0.1s ease",
-  },
-  snakeCell: {
-    background: "#22c55e",
-    borderRadius: "4px",
-    boxShadow: "0 0 5px rgba(34,197,94,0.5)",
-  },
-  headCell: {
-    background: "#fbbf24",
-    borderRadius: "4px",
-    boxShadow: "0 0 8px rgba(251,191,36,0.8)",
-  },
-  foodCell: {
-    background: "#ef4444",
-    borderRadius: "50%",
-    animation: "pulse 0.5s ease infinite",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pauseOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    background: "rgba(0,0,0,0.85)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: "16px",
-    zIndex: 10,
-  },
-  pauseContent: {
-    textAlign: "center",
-    background: "white",
-    borderRadius: "24px",
-    padding: "30px",
-  },
-  pauseIcon: {
-    fontSize: "60px",
-    marginBottom: "15px",
-  },
-  pauseTitle: {
-    fontSize: "24px",
-    color: "#1e293b",
-    marginBottom: "10px",
-  },
-  pauseText: {
-    fontSize: "14px",
-    color: "#64748b",
-    marginBottom: "20px",
-  },
-  resumeButton: {
-    padding: "10px 24px",
-    background: "#22c55e",
-    color: "white",
-    border: "none",
-    borderRadius: "40px",
-    fontSize: "14px",
-    fontWeight: "600",
-    cursor: "pointer",
-  },
-  touchControls: {
-    marginTop: "20px",
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: "12px",
-    width: "100%",
-    flexShrink: 0,
-  },
-  controlBtnUp: {
-    width: "clamp(70px, 18vw, 90px)",
-    height: "clamp(70px, 18vw, 90px)",
-    background: "rgba(0, 0, 0, 0.7)",
-    border: "none",
-    borderRadius: "25px",
-    fontSize: "clamp(32px, 8vw, 42px)",
-    color: "white",
-    cursor: "pointer",
-    transition: "all 0.2s",
-    marginBottom: "5px",
-    boxShadow: "0 4px 15px rgba(0,0,0,0.3)",
-  },
-  controlRow: {
-    display: "flex",
-    gap: "clamp(20px, 5vw, 35px)",
-    justifyContent: "center",
-  },
-  controlBtn: {
-    width: "clamp(70px, 18vw, 90px)",
-    height: "clamp(70px, 18vw, 90px)",
-    background: "rgba(0, 0, 0, 0.7)",
-    border: "none",
-    borderRadius: "25px",
-    fontSize: "clamp(32px, 8vw, 42px)",
-    color: "white",
-    cursor: "pointer",
-    transition: "all 0.2s",
-    boxShadow: "0 4px 15px rgba(0,0,0,0.3)",
-  },
-  controlHint: {
-    fontSize: "12px",
-    color: "#555",
-    marginTop: "5px",
-    textAlign: "center",
-  },
-  attemptsHint: {
-    fontSize: "11px",
-    color: "#22c55e",
-    marginTop: "5px",
-    textAlign: "center",
-    fontWeight: "500",
-  },
-  difficultyContainer: {
-    textAlign: "center",
-    background: "rgba(0, 255, 221, 0.3)",
-    backdropFilter: "blur(10px)",
-    borderRadius: "24px",
-    padding: "30px 20px",
-    width: "100%",
-    maxWidth: "350px",
-    margin: "auto",
-  },
-  difficultyTitle: {
-    fontSize: "24px",
-    color: "black",
-    marginBottom: "25px",
-  },
-  difficultyButtons: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "20px",
-  },
-  difficultyBtn: {
-    padding: "18px 20px",
-    fontSize: "18px",
-    fontWeight: "600",
-    color: "white",
-    border: "none",
-    borderRadius: "20px",
-    cursor: "pointer",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    transition: "transform 0.2s",
-  },
-  difficultyEmoji: {
-    fontSize: "28px",
-  },
-  difficultyText: {
-    fontSize: "18px",
-    fontWeight: "700",
-  },
-  difficultySpeed: {
-    fontSize: "13px",
-    opacity: 0.9,
-    padding: "4px 10px",
-    background: "rgba(0,0,0,0.2)",
-    borderRadius: "20px",
-  },
-  difficultyNote: {
-    fontSize: "12px",
-    color: "rgb(0, 0, 0)",
-    marginTop: "15px",
-  },
-  gameOverModal: {
-    position: "fixed",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    background: "rgba(0,0,0,0.85)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 1000,
-  },
-  gameOverContent: {
-    background: "linear-gradient(135deg, #1e293b, #0f172a)",
-    borderRadius: "28px",
-    padding: "35px",
-    textAlign: "center",
-    width: "90%",
-    maxWidth: "320px",
-  },
-  gameOverIcon: {
-    fontSize: "70px",
-    marginBottom: "15px",
-  },
-  gameOverTitle: {
-    fontSize: "28px",
-    color: "white",
-    marginBottom: "10px",
-  },
-  gameOverScore: {
-    fontSize: "20px",
-    color: "#fbbf24",
-    marginBottom: "10px",
-    fontWeight: "600",
-  },
-  newHighScore: {
-    fontSize: "14px",
-    color: "#22c55e",
-    marginBottom: "20px",
-  },
-  secondChanceContainer: {
-    marginBottom: "20px",
-    padding: "15px",
-    background: "rgba(34,197,94,0.2)",
-    borderRadius: "16px",
-  },
-  secondChanceText: {
-    fontSize: "14px",
-    color: "#22c55e",
-    marginBottom: "10px",
-  },
-  secondChanceBtn: {
-    padding: "8px 20px",
-    background: "#22c55e",
-    color: "white",
-    border: "none",
-    borderRadius: "40px",
-    fontSize: "13px",
-    fontWeight: "600",
-    cursor: "pointer",
-  },
-  gameOverButtons: {
-    display: "flex",
-    gap: "12px",
-    justifyContent: "center",
-    flexWrap: "wrap",
-  },
-  playAgainBtn: {
-    padding: "12px 24px",
-    background: "#22c55e",
-    color: "white",
-    border: "none",
-    borderRadius: "40px",
-    fontSize: "14px",
-    fontWeight: "600",
-    cursor: "pointer",
-  },
-  changeDifficultyBtn: {
-    padding: "12px 24px",
-    background: "rgba(255,255,255,0.15)",
-    color: "white",
-    border: "1px solid rgba(255,255,255,0.3)",
-    borderRadius: "40px",
-    fontSize: "14px",
-    fontWeight: "600",
-    cursor: "pointer",
+  hard: {
+    name: "Hard",
+    description: "A faster and more demanding game",
+    speed: 95,
+    points: 15,
+    color: "#b91c1c",
   },
 };
 
-// Add animation to document
-const style = document.createElement('style');
-style.textContent = `
-  @keyframes pulse {
-    0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.1); }
+const INITIAL_SNAKE = [
+  { x: 10, y: 11 },
+  { x: 9, y: 11 },
+  { x: 8, y: 11 },
+  { x: 7, y: 11 },
+];
+
+const DIRECTIONS = {
+  UP: { x: 0, y: -1 },
+  DOWN: { x: 0, y: 1 },
+  LEFT: { x: -1, y: 0 },
+  RIGHT: { x: 1, y: 0 },
+};
+
+const OPPOSITE = {
+  UP: "DOWN",
+  DOWN: "UP",
+  LEFT: "RIGHT",
+  RIGHT: "LEFT",
+};
+
+function createFood(snake) {
+  const occupied = new Set(snake.map(({ x, y }) => `${x},${y}`));
+  const available = [];
+
+  for (let y = 0; y < BOARD_SIZE; y += 1) {
+    for (let x = 0; x < BOARD_SIZE; x += 1) {
+      if (!occupied.has(`${x},${y}`)) available.push({ x, y });
+    }
   }
-`;
-document.head.appendChild(style);
+
+  if (!available.length) return null;
+  return available[Math.floor(Math.random() * available.length)];
+}
+
+function createNewGame(difficulty, score = 0, attemptsLeft = 1) {
+  const snake = INITIAL_SNAKE.map((part) => ({ ...part }));
+  return {
+    snake,
+    food: createFood(snake),
+    direction: "RIGHT",
+    nextDirection: "RIGHT",
+    score,
+    difficulty,
+    attemptsLeft,
+    status: "playing",
+    speed: DIFFICULTIES[difficulty].speed,
+    updatedAt: Date.now(),
+  };
+}
+
+function isValidSavedGame(value) {
+  if (!value || typeof value !== "object") return false;
+  if (!Array.isArray(value.snake) || value.snake.length < 2) return false;
+  if (!value.snake.every((part) =>
+    Number.isInteger(part.x) &&
+    Number.isInteger(part.y) &&
+    part.x >= 0 && part.x < BOARD_SIZE &&
+    part.y >= 0 && part.y < BOARD_SIZE
+  )) return false;
+  if (!DIFFICULTIES[value.difficulty]) return false;
+  if (!DIRECTIONS[value.direction] || !DIRECTIONS[value.nextDirection]) return false;
+  if (!Number.isFinite(value.score) || value.score < 0) return false;
+  if (!Number.isInteger(value.attemptsLeft) || value.attemptsLeft < 0 || value.attemptsLeft > 1) return false;
+  if (!value.food || !Number.isInteger(value.food.x) || !Number.isInteger(value.food.y)) return false;
+  if (value.food.x < 0 || value.food.x >= BOARD_SIZE || value.food.y < 0 || value.food.y >= BOARD_SIZE) return false;
+  return Date.now() - Number(value.updatedAt || 0) < 60 * 60 * 1000;
+}
+
+function Snake() {
+  const navigate = useNavigate();
+  const [screen, setScreen] = useState("menu");
+  const [game, setGame] = useState(null);
+  const [highScore, setHighScore] = useState(() => {
+    try {
+      return Number(localStorage.getItem(STORAGE_KEYS.highScore)) || 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [savedGame, setSavedGame] = useState(null);
+  const [notice, setNotice] = useState("");
+  const gameRef = useRef(null);
+  const timerRef = useRef(null);
+  const noticeTimerRef = useRef(null);
+  const touchStartRef = useRef(null);
+
+  const publishGame = useCallback((nextGame) => {
+    gameRef.current = nextGame;
+    setGame({ ...nextGame, snake: nextGame.snake.map((part) => ({ ...part })) });
+  }, []);
+
+  const showNotice = useCallback((message) => {
+    setNotice(message);
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setNotice(""), 2400);
+  }, []);
+
+  const clearSavedGame = useCallback(() => {
+    try {
+      localStorage.removeItem(STORAGE_KEYS.game);
+    } catch {
+      // Storage may be unavailable; the current game can still continue.
+    }
+    setSavedGame(null);
+  }, []);
+
+  const saveCurrentGame = useCallback((current) => {
+    if (!current || !["playing", "paused"].includes(current.status)) return;
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.game,
+        JSON.stringify({ ...current, updatedAt: Date.now() })
+      );
+    } catch {
+      // Storage may be full or disabled; do not interrupt gameplay.
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.game);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (isValidSavedGame(parsed)) {
+        setSavedGame(parsed);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.game);
+      }
+    } catch {
+      try {
+        localStorage.removeItem(STORAGE_KEYS.game);
+      } catch {
+        // Ignore unavailable storage.
+      }
+    }
+  }, []);
+
+  const stopTimer = useCallback(() => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const finishGame = useCallback((current, message) => {
+    const finished = { ...current, status: "over" };
+    publishGame(finished);
+    stopTimer();
+    clearSavedGame();
+    showNotice(message);
+  }, [clearSavedGame, publishGame, showNotice, stopTimer]);
+
+  const startGame = useCallback((level) => {
+    if (!DIFFICULTIES[level]) return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.difficulty, level);
+    } catch {
+      // Preference persistence is optional.
+    }
+    clearSavedGame();
+    const next = createNewGame(level);
+    publishGame(next);
+    setScreen("game");
+    stopTimer();
+  }, [clearSavedGame, publishGame, stopTimer]);
+
+  const continueSavedGame = useCallback(() => {
+    if (!savedGame || !isValidSavedGame(savedGame)) {
+      clearSavedGame();
+      return;
+    }
+    const restored = {
+      ...savedGame,
+      status: "playing",
+      updatedAt: Date.now(),
+    };
+    publishGame(restored);
+    setScreen("game");
+    setSavedGame(null);
+    showNotice("Previous game restored.");
+  }, [clearSavedGame, publishGame, savedGame, showNotice]);
+
+  const returnToMenu = useCallback(() => {
+    stopTimer();
+    const current = gameRef.current;
+    if (current?.status === "playing") {
+      const paused = { ...current, status: "paused", updatedAt: Date.now() };
+      try {
+        localStorage.setItem(STORAGE_KEYS.game, JSON.stringify(paused));
+        setSavedGame(paused);
+      } catch {
+        // Ignore unavailable storage.
+      }
+    }
+    setScreen("menu");
+  }, [stopTimer]);
+
+  const togglePause = useCallback(() => {
+    const current = gameRef.current;
+    if (!current || current.status === "over") return;
+
+    if (current.status === "playing") {
+      const paused = { ...current, status: "paused", updatedAt: Date.now() };
+      publishGame(paused);
+      saveCurrentGame(paused);
+      stopTimer();
+      showNotice("Game paused.");
+    } else if (current.status === "paused") {
+      const resumed = { ...current, status: "playing", updatedAt: Date.now() };
+      publishGame(resumed);
+      showNotice("Game resumed.");
+    }
+  }, [publishGame, saveCurrentGame, showNotice, stopTimer]);
+
+  const setDirection = useCallback((newDirection) => {
+    const current = gameRef.current;
+    if (!current || current.status !== "playing" || !DIRECTIONS[newDirection]) return;
+
+    const currentDirection = current.nextDirection || current.direction;
+    if (newDirection === OPPOSITE[currentDirection]) return;
+
+    const updated = { ...current, nextDirection: newDirection };
+    gameRef.current = updated;
+  }, []);
+
+  const moveSnake = useCallback(() => {
+    const current = gameRef.current;
+    if (!current || !["playing", "paused"].includes(current.status)) return;
+
+    const direction = current.nextDirection || current.direction;
+    const vector = DIRECTIONS[direction];
+    const head = current.snake[0];
+    const nextHead = { x: head.x + vector.x, y: head.y + vector.y };
+    const eating = current.food &&
+      nextHead.x === current.food.x &&
+      nextHead.y === current.food.y;
+
+    const outside =
+      nextHead.x < 0 || nextHead.x >= BOARD_SIZE ||
+      nextHead.y < 0 || nextHead.y >= BOARD_SIZE;
+
+    if (outside) {
+      if (current.attemptsLeft > 0) {
+        finishGame(current, "Collision detected. One recovery attempt is available.");
+      } else {
+        finishGame(current, `Game over. Final score: ${current.score}.`);
+      }
+      return;
+    }
+
+    // Moving into the current tail position is legal when the snake is not growing,
+    // because the tail moves away during this turn.
+    const bodyToCheck = eating ? current.snake : current.snake.slice(0, -1);
+    const hitSelf = bodyToCheck.some(
+      (part) => part.x === nextHead.x && part.y === nextHead.y
+    );
+
+    if (hitSelf) {
+      if (current.attemptsLeft > 0) {
+        finishGame(current, "Collision detected. One recovery attempt is available.");
+      } else {
+        finishGame(current, `Game over. Final score: ${current.score}.`);
+      }
+      return;
+    }
+
+    const nextSnake = eating
+      ? [nextHead, ...current.snake]
+      : [nextHead, ...current.snake.slice(0, -1)];
+
+    let nextScore = current.score;
+    let nextFood = current.food;
+    let nextSpeed = current.speed;
+
+    if (eating) {
+      nextScore += DIFFICULTIES[current.difficulty].points;
+      nextFood = createFood(nextSnake);
+      if (nextScore > highScore) {
+        setHighScore(nextScore);
+        try {
+          localStorage.setItem(STORAGE_KEYS.highScore, String(nextScore));
+        } catch {
+          // High score persistence is optional.
+        }
+      }
+      if (nextScore > 0 && nextScore % 100 === 0) {
+        nextSpeed = Math.max(55, current.speed - 5);
+        showNotice("Level pace increased.");
+      }
+    }
+
+    if (eating && !nextFood) {
+      finishGame({ ...current, snake: nextSnake, score: nextScore }, `Board completed. Final score: ${nextScore}.`);
+      return;
+    }
+
+    const nextGame = {
+      ...current,
+      snake: nextSnake,
+      food: nextFood,
+      direction,
+      nextDirection: direction,
+      score: nextScore,
+      speed: nextSpeed,
+      updatedAt: Date.now(),
+    };
+
+    publishGame(nextGame);
+    saveCurrentGame(nextGame);
+  }, [finishGame, highScore, publishGame, saveCurrentGame, showNotice]);
+
+  useEffect(() => {
+    stopTimer();
+    if (screen === "game" && game?.status === "playing") {
+      timerRef.current = setInterval(moveSnake, game.speed);
+    }
+    return stopTimer;
+  }, [game?.speed, game?.status, moveSnake, screen, stopTimer]);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      const keyMap = {
+        ArrowUp: "UP",
+        ArrowDown: "DOWN",
+        ArrowLeft: "LEFT",
+        ArrowRight: "RIGHT",
+        w: "UP",
+        W: "UP",
+        s: "DOWN",
+        S: "DOWN",
+        a: "LEFT",
+        A: "LEFT",
+        d: "RIGHT",
+        D: "RIGHT",
+      };
+
+      if (keyMap[event.key]) {
+        event.preventDefault();
+        setDirection(keyMap[event.key]);
+      } else if (event.code === "Space" || event.key.toLowerCase() === "p") {
+        if (screen === "game") {
+          event.preventDefault();
+          togglePause();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [screen, setDirection, togglePause]);
+
+  useEffect(() => {
+    const pauseForInterruption = () => {
+      const current = gameRef.current;
+      if (document.hidden && current?.status === "playing") {
+        const paused = { ...current, status: "paused", updatedAt: Date.now() };
+        publishGame(paused);
+        saveCurrentGame(paused);
+        showNotice("Game paused while this page was inactive.");
+      }
+    };
+
+    document.addEventListener("visibilitychange", pauseForInterruption);
+    window.addEventListener("pagehide", pauseForInterruption);
+    return () => {
+      document.removeEventListener("visibilitychange", pauseForInterruption);
+      window.removeEventListener("pagehide", pauseForInterruption);
+    };
+  }, [publishGame, saveCurrentGame, showNotice]);
+
+  useEffect(() => () => {
+    stopTimer();
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+  }, [stopTimer]);
+
+  const useSecondChance = () => {
+    const current = gameRef.current;
+    if (!current || current.status !== "over" || current.attemptsLeft <= 0) return;
+
+    // Recovery restarts the board while preserving the score and consuming the
+    // single recovery attempt. This avoids resuming inside the collision.
+    const recovered = createNewGame(
+      current.difficulty,
+      current.score,
+      current.attemptsLeft - 1
+    );
+    publishGame(recovered);
+    setScreen("game");
+    showNotice("Recovery used. Continue from a fresh board.");
+  };
+
+  const playAgain = () => {
+    const current = gameRef.current;
+    const level = current?.difficulty || "medium";
+    startGame(level);
+  };
+
+  const handleTouchStart = (event) => {
+    const touch = event.touches?.[0];
+    if (touch) touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchEnd = (event) => {
+    const start = touchStartRef.current;
+    const touch = event.changedTouches?.[0];
+    if (!start || !touch) return;
+
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+
+    if (Math.abs(dx) > Math.abs(dy)) {
+      setDirection(dx > 0 ? "RIGHT" : "LEFT");
+    } else {
+      setDirection(dy > 0 ? "DOWN" : "UP");
+    }
+    touchStartRef.current = null;
+  };
+
+  const goBackToGames = () => {
+    returnToMenu();
+    navigate("/games");
+  };
+
+  return (
+    <main className="snake-page">
+      <style>{`
+        .snake-page {
+          min-height: 100vh;
+          box-sizing: border-box;
+          padding: 28px 18px 36px;
+          background: #f3f6fa;
+          color: #172033;
+          font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        .snake-shell { width: min(100%, 760px); margin: 0 auto; }
+        .snake-topbar {
+          display: flex; align-items: center; justify-content: space-between;
+          gap: 14px; margin-bottom: 22px;
+        }
+        .snake-brand { display: flex; flex-direction: column; gap: 3px; }
+        .snake-eyebrow { color: #64748b; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+        .snake-title { margin: 0; color: #10233f; font-size: clamp(24px, 4vw, 32px); font-weight: 800; letter-spacing: -.04em; }
+        .snake-button {
+          border: 1px solid #d5deea; border-radius: 10px; padding: 10px 15px;
+          background: #fff; color: #24364f; font: inherit; font-size: 13px;
+          font-weight: 700; cursor: pointer; transition: .18s ease;
+        }
+        .snake-button:hover { border-color: #8298b5; transform: translateY(-1px); }
+        .snake-button:disabled { cursor: not-allowed; opacity: .45; transform: none; }
+        .snake-primary { background: #173b68; border-color: #173b68; color: #fff; }
+        .snake-primary:hover { background: #102d50; border-color: #102d50; }
+        .snake-panel {
+          border: 1px solid #e0e7f0; border-radius: 18px; background: #fff;
+          box-shadow: 0 12px 35px rgba(18, 38, 63, .07);
+        }
+        .snake-menu { padding: clamp(22px, 5vw, 38px); }
+        .snake-intro { max-width: 560px; margin: 0 auto 28px; text-align: center; }
+        .snake-intro h2 { margin: 0 0 9px; color: #142b49; font-size: 22px; }
+        .snake-intro p { margin: 0; color: #64748b; line-height: 1.65; font-size: 14px; }
+        .snake-difficulty-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+        .snake-level {
+          min-height: 160px; padding: 20px 15px; text-align: left;
+          border: 1px solid #dce5ef; border-radius: 14px; background: #fbfcfe;
+          color: #1b2e49; cursor: pointer; transition: .18s ease;
+        }
+        .snake-level:hover { border-color: #6e89aa; background: #f3f7fc; transform: translateY(-2px); }
+        .snake-level strong { display: block; margin-bottom: 8px; font-size: 17px; }
+        .snake-level span { display: block; color: #64748b; font-size: 12px; line-height: 1.5; }
+        .snake-level em { display: block; margin-top: 17px; color: #173b68; font-size: 12px; font-style: normal; font-weight: 800; }
+        .snake-menu-footer {
+          display: flex; justify-content: space-between; align-items: center;
+          flex-wrap: wrap; gap: 12px; margin-top: 24px; padding-top: 20px;
+          border-top: 1px solid #edf1f6; color: #64748b; font-size: 12px;
+        }
+        .snake-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+        .snake-stat { padding: 13px 15px; border: 1px solid #e0e7f0; border-radius: 12px; background: #fff; }
+        .snake-stat span { display: block; color: #64748b; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+        .snake-stat strong { display: block; margin-top: 5px; color: #142b49; font-size: 21px; }
+        .snake-game-panel { padding: 18px; }
+        .snake-game-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+        .snake-game-head p { margin: 0; color: #64748b; font-size: 12px; }
+        .snake-board-wrap { width: min(100%, 540px); margin: 0 auto; padding: 9px; border-radius: 14px; background: #101d30; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 12px 28px rgba(16,29,48,.18); touch-action: none; }
+        .snake-board { display: grid; grid-template-columns: repeat(23, minmax(0, 1fr)); aspect-ratio: 1; overflow: hidden; border-radius: 6px; background: #172940; }
+        .snake-cell { min-width: 0; min-height: 0; border: 1px solid rgba(255,255,255,.025); }
+        .snake-body { background: #4c8bca; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+        .snake-head { background: #dce9f7; border-radius: 4px; box-shadow: 0 0 8px rgba(220,233,247,.35); }
+        .snake-food { position: relative; }
+        .snake-food::after { content: ""; position: absolute; inset: 23%; border-radius: 50%; background: #d97757; box-shadow: 0 0 8px rgba(217,119,87,.5); }
+        .snake-controls { display: grid; grid-template-columns: repeat(3, 54px); gap: 7px; justify-content: center; margin: 18px auto 4px; }
+        .snake-control {
+          height: 48px; border: 1px solid #d5deea; border-radius: 11px;
+          background: #fff; color: #173b68; font-size: 20px; font-weight: 800; cursor: pointer;
+        }
+        .snake-control:active { background: #eaf1f8; }
+        .snake-control-empty { visibility: hidden; }
+        .snake-instructions { margin: 12px 0 0; color: #64748b; text-align: center; font-size: 11px; }
+        .snake-overlay {
+          position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+          padding: 18px; background: rgba(10, 22, 38, .68); backdrop-filter: blur(5px);
+        }
+        .snake-dialog {
+          width: min(100%, 380px); padding: 30px; border-radius: 18px;
+          background: #fff; text-align: center; box-shadow: 0 25px 70px rgba(0,0,0,.25);
+        }
+        .snake-dialog h2 { margin: 0 0 8px; color: #142b49; font-size: 24px; }
+        .snake-dialog p { margin: 0 0 20px; color: #64748b; font-size: 14px; line-height: 1.6; }
+        .snake-dialog-score { margin: 12px 0 22px; color: #173b68; font-size: 34px; font-weight: 800; }
+        .snake-dialog-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 9px; }
+        .snake-notice {
+          position: fixed; left: 50%; bottom: 22px; z-index: 40; transform: translateX(-50%);
+          max-width: calc(100vw - 36px); padding: 11px 17px; border-radius: 10px;
+          background: #142b49; color: #fff; font-size: 13px; font-weight: 600;
+          box-shadow: 0 8px 24px rgba(0,0,0,.2); text-align: center;
+        }
+        @media (max-width: 620px) {
+          .snake-page { padding: 18px 12px 28px; }
+          .snake-difficulty-grid { grid-template-columns: 1fr; }
+          .snake-level { min-height: auto; }
+          .snake-level em { margin-top: 10px; }
+          .snake-game-panel { padding: 10px; }
+          .snake-stats { gap: 7px; }
+          .snake-stat { padding: 10px; }
+          .snake-stat strong { font-size: 18px; }
+          .snake-topbar { align-items: flex-start; }
+        }
+      `}</style>
+
+      <div className="snake-shell">
+        <header className="snake-topbar">
+          <div className="snake-brand">
+            <span className="snake-eyebrow">ZUCA Portal Games</span>
+            <h1 className="snake-title">Snake</h1>
+          </div>
+          <button className="snake-button" onClick={goBackToGames}>Back to games</button>
+        </header>
+
+        {screen === "menu" && (
+          <motion.section
+            className="snake-panel snake-menu"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            <div className="snake-intro">
+              <h2>Choose your difficulty</h2>
+              <p>Guide the snake, collect points and avoid collisions. The game becomes faster as your score increases.</p>
+            </div>
+
+            <div className="snake-difficulty-grid">
+              {Object.entries(DIFFICULTIES).map(([key, level]) => (
+                <button
+                  type="button"
+                  key={key}
+                  className="snake-level"
+                  onClick={() => startGame(key)}
+                >
+                  <strong>{level.name}</strong>
+                  <span>{level.description}</span>
+                  <em>{level.points} points per item</em>
+                </button>
+              ))}
+            </div>
+
+            <div className="snake-menu-footer">
+              <span>Personal best: <strong>{highScore}</strong></span>
+              <span>Keyboard: Arrow keys or W, A, S, D</span>
+              {savedGame && (
+                <button type="button" className="snake-button snake-primary" onClick={continueSavedGame}>
+                  Continue saved game
+                </button>
+              )}
+            </div>
+          </motion.section>
+        )}
+
+        {screen === "game" && game && (
+          <>
+            <section className="snake-stats" aria-label="Game statistics">
+              <div className="snake-stat">
+                <span>Current score</span>
+                <strong>{game.score}</strong>
+              </div>
+              <div className="snake-stat">
+                <span>Personal best</span>
+                <strong>{highScore}</strong>
+              </div>
+              <div className="snake-stat">
+                <span>Difficulty</span>
+                <strong style={{ color: DIFFICULTIES[game.difficulty].color, fontSize: 17 }}>
+                  {DIFFICULTIES[game.difficulty].name}
+                </strong>
+              </div>
+            </section>
+
+            <section className="snake-panel snake-game-panel">
+              <div className="snake-game-head">
+                <p>{game.status === "paused" ? "Game paused" : "Game in progress"}</p>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button type="button" className="snake-button" onClick={togglePause}>
+                    {game.status === "paused" ? "Resume" : "Pause"}
+                  </button>
+                  <button type="button" className="snake-button" onClick={returnToMenu}>Exit</button>
+                </div>
+              </div>
+
+              <div
+                className="snake-board-wrap"
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+              >
+                <div className="snake-board" role="img" aria-label={`Snake game board. Score ${game.score}.`}>
+                  {Array.from({ length: BOARD_SIZE * BOARD_SIZE }, (_, index) => {
+                    const x = index % BOARD_SIZE;
+                    const y = Math.floor(index / BOARD_SIZE);
+                    const segmentIndex = game.snake.findIndex((part) => part.x === x && part.y === y);
+                    const isHead = segmentIndex === 0;
+                    const isFood = game.food?.x === x && game.food?.y === y;
+
+                    let className = "snake-cell";
+                    if (segmentIndex >= 0) className += isHead ? " snake-head" : " snake-body";
+                    else if (isFood) className += " snake-food";
+
+                    return <div key={`${x}-${y}`} className={className} />;
+                  })}
+                </div>
+              </div>
+
+              <div className="snake-controls" aria-label="Touch controls">
+                <button className="snake-control snake-control-empty" tabIndex={-1} aria-hidden="true" />
+                <button className="snake-control" onClick={() => setDirection("UP")} disabled={game.status !== "playing"} aria-label="Move up">↑</button>
+                <button className="snake-control snake-control-empty" tabIndex={-1} aria-hidden="true" />
+                <button className="snake-control" onClick={() => setDirection("LEFT")} disabled={game.status !== "playing"} aria-label="Move left">←</button>
+                <button className="snake-control" onClick={() => setDirection("DOWN")} disabled={game.status !== "playing"} aria-label="Move down">↓</button>
+                <button className="snake-control" onClick={() => setDirection("RIGHT")} disabled={game.status !== "playing"} aria-label="Move right">→</button>
+              </div>
+              <p className="snake-instructions">Use the arrow keys, W A S D, touch controls or swipe on the board.</p>
+            </section>
+          </>
+        )}
+      </div>
+
+      <AnimatePresence>
+        {game?.status === "paused" && screen === "game" && (
+          <motion.div className="snake-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <motion.div className="snake-dialog" initial={{ scale: .96, y: 8 }} animate={{ scale: 1, y: 0 }}>
+              <h2>Game paused</h2>
+              <p>Your progress is saved. Resume when you are ready.</p>
+              <div className="snake-dialog-actions">
+                <button className="snake-button snake-primary" onClick={togglePause}>Resume game</button>
+                <button className="snake-button" onClick={returnToMenu}>Exit to menu</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+
+        {game?.status === "over" && screen === "game" && (
+          <motion.div className="snake-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <motion.div className="snake-dialog" initial={{ scale: .96, y: 8 }} animate={{ scale: 1, y: 0 }}>
+              <h2>Game over</h2>
+              <p>Your run has ended. Review your score and decide how to continue.</p>
+              <div className="snake-dialog-score">{game.score}</div>
+              <p>Personal best: <strong>{highScore}</strong></p>
+              <div className="snake-dialog-actions">
+                {game.attemptsLeft > 0 && (
+                  <button className="snake-button snake-primary" onClick={useSecondChance}>Use recovery</button>
+                )}
+                <button className="snake-button snake-primary" onClick={playAgain}>Play again</button>
+                <button className="snake-button" onClick={() => { clearSavedGame(); setScreen("menu"); }}>Change difficulty</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {notice && (
+          <motion.div
+            className="snake-notice"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+          >
+            {notice}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </main>
+  );
+}
 
 export default Snake;
