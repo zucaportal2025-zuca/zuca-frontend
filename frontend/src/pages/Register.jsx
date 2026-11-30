@@ -20,7 +20,7 @@ import slide12 from "../assets/12.jpg";
 import logo from "../assets/zuca-logo.png";
 import BASE_URL from "../api";
 import WelcomeModal from "../components/WelcomeModal";
-import { FaLock, FaUser, FaUserAlt } from "react-icons/fa";
+import { FaLock, FaUser, FaUserAlt, FaWhatsapp } from "react-icons/fa";
 
 function Register() {
   const navigate = useNavigate();
@@ -87,6 +87,7 @@ function Register() {
 
   const [showVerification, setShowVerification] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState("");
+  const [verificationPhone, setVerificationPhone] = useState(""); 
   const [verificationCode, setVerificationCode] = useState([
     "",
     "",
@@ -532,6 +533,7 @@ function Register() {
 
       if (res.ok && data.success) {
         setVerificationEmail(email);
+        setVerificationPhone(phone);
         setVerificationCode([
           "",
           "",
@@ -1285,7 +1287,7 @@ function Register() {
                 />
               </div>
 
-              <div className="verification-badge">
+              <div className="verification-badge" >
                 ✉
               </div>
 
@@ -1294,23 +1296,24 @@ function Register() {
               </span>
 
               <h2>
-                Check your email and WhatsApp
+                Check your email or WhatsApp
               </h2>
 
-              <p className="verification-description">
-                We sent a 6-digit verification
-                code to
-              </p>
+             <p className="verification-description">
+  We sent a 6-digit verification code to
+</p>
+<strong className="verification-email">{verificationEmail}</strong>
+{verificationPhone && (
+  <p className="verification-description" style={{ marginTop: "4px" }}>
+    and WhatsApp to <strong className="verification-email">{verificationPhone}</strong>
+  </p>
+)}
 
-              <strong className="verification-email">
-                {verificationEmail}
-              </strong>
+<p className="verification-help">
+  Enter the code below to activate your account. If you don't see the email, check your{" "}
+  <strong>spam folder</strong> or your <strong>WhatsApp</strong> messages.
+</p>
 
-              <p className="verification-help">
-                The same code was also sent to your <strong>WhatsApp</strong>.
-                Enter whichever arrives first. If you don't see the email,
-                check your <strong>spam folder</strong>.
-              </p>
 
               {/* CODE */}
               <div
