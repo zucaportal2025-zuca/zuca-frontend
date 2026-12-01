@@ -9,8 +9,12 @@ setFetchMethod(window.fetch);
 
 const options = {
   brightness: 100,
-  contrast: 90,
+  contrast: 110,
   sepia: 0,
+  darkSchemeBackgroundColor: "#121212",
+  darkSchemeTextColor: "#e5e7eb",
+  lightSchemeBackgroundColor: "#ffffff",
+  lightSchemeTextColor: "#1f2937",
 };
 
 export const enableDark = () => enable(options);
