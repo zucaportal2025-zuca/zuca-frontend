@@ -1583,6 +1583,16 @@ useEffect(() => {
                 <span style={{ fontWeight: "600", fontSize: "13px", color: "#d5a63b" }}>
                   {member.role}
                 </span>
+                {member.phone && (
+                  <a href={`tel:${member.phone}`} style={{ fontSize: "12px", color: "#667085" }}>
+                    <FaPhone style={{ marginRight: "4px" }} /> {member.phone}
+                  </a>
+                )}
+                {member.email && (
+                  <a href={`mailto:${member.email}`} style={{ fontSize: "11px", color: "#667085" }}>
+                    {member.email}
+                  </a>
+                )}
               </div>
             ));
 
@@ -1622,6 +1632,16 @@ useEffect(() => {
                 <span style={{ fontWeight: "600", fontSize: "13px", color: "#2d2a35" }}>
                   IT Support
                 </span>
+                {chris?.phone && (
+                  <a href={`tel:${chris.phone}`} style={{ fontSize: "12px", color: "#667085" }}>
+                    <FaPhone style={{ marginRight: "4px" }} /> {chris.phone}
+                  </a>
+                )}
+                {chris?.email && (
+                  <a href={`mailto:${chris.email}`} style={{ fontSize: "11px", color: "#667085" }}>
+                    {chris.email}
+                  </a>
+                )}
                 <span
                   style={{
                     background: "#2d2a35",
