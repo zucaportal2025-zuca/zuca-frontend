@@ -773,6 +773,7 @@ function AppContent() {
               element={<MemberAttendanceHistory />}
             />
             <Route path="/mass-programs" element={<MassPrograms />} />
+            <Route path="/mass-programs/:id" element={<MassProgramDetail />} />
             <Route path="/contributions" element={<Contributions />} />
             <Route path="/jumuia-contributions" element={<JumuiaDashboard />} />
             <Route path="/join-jumuia" element={<JoinJumuia />} />
