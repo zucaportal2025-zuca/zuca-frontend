@@ -57,7 +57,6 @@ import slide9 from "../assets/9.jpg";
 import slide10 from "../assets/10.jpg";
 import slide11 from "../assets/11.jpg";
 import slide12 from "../assets/12.jpg";
-import { Navigate } from "react-router-dom";
 
 import "./landing2.css";
 
@@ -147,39 +146,7 @@ function Landing2() {
   const [showInstall, setShowInstall] = useState(true);
 
 
-  // ---------------- Executive Positions ----------------
-const [executivePositions, setExecutivePositions] = useState([]);
-const [loadingExecutives, setLoadingExecutives] = useState(true);
 
-// Helper function to get icon based on position title
-const getPositionIcon = (title) => {
-  const iconMap = {
-    'Chairperson': <FaPhone />,
-    'Vice Chairperson': <FaPhone />,
-    'Secretary': <FaEnvelope />,
-    'Vice Secretary': <FaEnvelope />,
-    'Treasurer': <FaPhone />,
-    'Organising Secretary': <FaCalendarAlt />,
-    'Welfare': <FaHandsHelping />,
-    'Liturgist': <FaChurch />,
-    'Choir Moderator': <FaMusic />,
-    'Vice Choir Moderator': <FaMusic />,
-    'Media Moderator': <FaLaptop />,
-    'instrumentals': <FaMusic />,
-    'St. Michael Moderator': <FaUsers />,
-    'St. Benedict Moderator': <FaUsers />,
-    'St. Peregrine Moderator': <FaUsers />,
-    'Christ the King Moderator': <FaUsers />,
-    'St. Gregory Moderator': <FaUsers />,
-    'St. Pacificus Moderator': <FaUsers />,
-    'SOPRANO Voice Rep': <FaMusic />,
-    'ALTO Voice Rep': <FaMusic />,
-    'TENOR Voice Rep': <FaMusic />,
-    'BASS Voice Rep': <FaMusic />
-  };
-  return iconMap[title] || <FaUsers />;
-};
-  
 
   // ---------------- Notifications ----------------
   const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
@@ -342,39 +309,19 @@ const getPositionIcon = (title) => {
 // GET /api/executive/team - Get current executive team
 // ------------------------------------------------------------
 const [executiveTeam, setExecutiveTeam] = useState([]);
-
+const [loadingExecutives, setLoadingExecutives] = useState(true);
 
 useEffect(() => {
   const fetchExecutiveTeam = async () => {
     try {
-      console.log("🔍 Fetching executive team...");
-      const response = await axios.get(`${BASE_URL}/api/executive/team`);
-      console.log("📊 Response:", response.data);
-      
-      if (response.data && response.data.executives) {
-        // The API returns executives array with user data
-        const allExecutives = response.data.executives.map(exec => ({
-          id: exec.id,
-          name: exec.name || exec.user?.fullName || 'Unknown',
-          role: exec.role || exec.position?.title || 'Member',
-          category: exec.category || exec.position?.category || 'general',
-          level: exec.level || exec.position?.level || 0,
-          description: exec.description || exec.position?.description || '',
-          phone: exec.phone || exec.user?.phone || null,
-          email: exec.email || exec.user?.email || null,
-          profileImage: exec.profileImage || exec.user?.profileImage || null,
-          whatsappLink: exec.whatsappLink || null,
-          callLink: exec.callLink || null
-        }));
-        setExecutiveTeam(allExecutives);
-        console.log("✅ Executive team loaded:", allExecutives.length, "members");
-        console.log("📋 First member:", allExecutives[0]);
+      const response = await axios.get(`${BASE_URL}/api/executive/public-team`);
+      if (response.data?.success && Array.isArray(response.data.team)) {
+        setExecutiveTeam(response.data.team);
       } else {
-        console.warn("⚠️ No executives found in response");
         setExecutiveTeam([]);
       }
     } catch (err) {
-      console.error("❌ Error fetching executive team:", err);
+      console.error("Error fetching public executive team:", err);
       setExecutiveTeam([]);
     } finally {
       setLoadingExecutives(false);
@@ -1597,96 +1544,101 @@ useEffect(() => {
           <a href="mailto:zucaportal2025@gmail.com" style={{ fontWeight: '600' }}>zucaportal2025@gmail.com</a>
         </div>
         
-        {/* Show Chairperson, Vice Chairperson, and Christopher Maina */}
-        {executiveTeam
-          .filter(member => {
-            const role = member.role?.toLowerCase() || '';
-            const name = member.name?.toLowerCase() || '';
-            return role === 'chairperson' || 
-                   role === 'vice chairperson' || 
-                   name === 'christopher maina' ||
-                   name.includes('christopher maina') ||
-                   name === 'chris maina' ||
-                   name.includes('chris maina');
-          })
-          .sort((a, b) => {
-            const aRole = a.role?.toLowerCase() || '';
-            const bRole = b.role?.toLowerCase() || '';
-            const aName = a.name?.toLowerCase() || '';
-            const bName = b.name?.toLowerCase() || '';
-            
-            const aIsChris = aName === 'christopher maina' || aName.includes('christopher maina');
-            const bIsChris = bName === 'christopher maina' || bName.includes('christopher maina');
-            
-            if (aRole === 'chairperson') return -1;
-            if (bRole === 'chairperson') return 1;
-            if (aRole === 'vice chairperson') return -1;
-            if (bRole === 'vice chairperson') return 1;
-            if (aIsChris && !bIsChris) return 1;
-            if (!aIsChris && bIsChris) return -1;
-            return 0;
-          })
-          .map((member) => {
-            const isChris = member.name?.toLowerCase() === 'christopher maina' || 
-                           member.name?.toLowerCase().includes('christopher maina');
-            return (
+        {(() => {
+          const normalize = (s) => (s || "").toLowerCase().replace(/\s+/g, " ").trim();
+
+          const wanted = ["chair person", "vice chair person"];
+          const rank = { "chair person": 0, "vice chair person": 1 };
+
+          const execCards = executiveTeam
+            .filter((m) => wanted.includes(normalize(m.role)))
+            .sort((a, b) => (rank[normalize(a.role)] ?? 99) - (rank[normalize(b.role)] ?? 99))
+            .map((member) => (
               <div className="contact-item" key={member.id}>
                 {member.profileImage ? (
-                  <img 
-                    src={member.profileImage} 
-                    alt={member.name} 
-                    style={{ width: '50px', height: '50px', borderRadius: '50%', objectFit: 'cover' }}
+                  <img
+                    src={member.profileImage}
+                    alt={member.name}
+                    style={{ width: "50px", height: "50px", borderRadius: "50%", objectFit: "cover" }}
                   />
                 ) : (
-                  <div style={{ 
-                    width: '50px', 
-                    height: '50px', 
-                    borderRadius: '50%', 
-                    background: isChris ? '#2d2a35' : '#d5a63b',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '20px',
-                    fontWeight: 'bold',
-                    color: '#fff'
-                  }}>
-                    {member.name?.charAt(0) || '?'}
+                  <div
+                    style={{
+                      width: "50px",
+                      height: "50px",
+                      borderRadius: "50%",
+                      background: "#d5a63b",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "20px",
+                      fontWeight: "bold",
+                      color: "#fff",
+                    }}
+                  >
+                    {member.name?.charAt(0) || "?"}
                   </div>
                 )}
-                <span style={{ fontWeight: '700', fontSize: '15px' }}>{member.name}</span>
-                <span style={{ 
-                  fontWeight: '600', 
-                  fontSize: '13px', 
-                  color: isChris ? '#2d2a35' : '#d5a63b' 
-                }}>
-                  {isChris ? 'IT Support' : member.role}
+                <span style={{ fontWeight: "700", fontSize: "15px" }}>{member.name?.trim()}</span>
+                <span style={{ fontWeight: "600", fontSize: "13px", color: "#d5a63b" }}>
+                  {member.role}
                 </span>
-                {member.phone && (
-                  <a href={`tel:${member.phone}`} style={{ fontSize: '12px', color: '#667085' }}>
-                    <FaPhone style={{ marginRight: '4px' }} /> {member.phone}
-                  </a>
-                )}
-                {member.email && (
-                  <a href={`mailto:${member.email}`} style={{ fontSize: '11px', color: '#667085' }}>
-                    {member.email}
-                  </a>
-                )}
-                {isChris && (
-                  <span style={{ 
-                    background: '#2d2a35', 
-                    color: '#fff', 
-                    padding: '2px 12px', 
-                    borderRadius: '12px',
-                    fontSize: '10px',
-                    fontWeight: '700',
-                    textTransform: 'uppercase'
-                  }}>
-                    Tech Support
-                  </span>
-                )}
               </div>
-            );
-          })}
+            ));
+
+          const chris = executiveTeam.find((m) =>
+            (m.name || "").toLowerCase().includes("christopher maina")
+          );
+
+          return (
+            <>
+              {execCards}
+              <div className="contact-item">
+                {chris?.profileImage ? (
+                  <img
+                    src={chris.profileImage}
+                    alt="Christopher Maina"
+                    style={{ width: "50px", height: "50px", borderRadius: "50%", objectFit: "cover" }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: "50px",
+                      height: "50px",
+                      borderRadius: "50%",
+                      background: "#2d2a35",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "20px",
+                      fontWeight: "bold",
+                      color: "#fff",
+                    }}
+                  >
+                    C
+                  </div>
+                )}
+                <span style={{ fontWeight: "700", fontSize: "15px" }}>Christopher Maina</span>
+                <span style={{ fontWeight: "600", fontSize: "13px", color: "#2d2a35" }}>
+                  IT Support
+                </span>
+                <span
+                  style={{
+                    background: "#2d2a35",
+                    color: "#fff",
+                    padding: "2px 12px",
+                    borderRadius: "12px",
+                    fontSize: "10px",
+                    fontWeight: "700",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  Tech Support
+                </span>
+              </div>
+            </>
+          );
+        })()}
         
         {/* Map - Always showing, spans full width */}
         <div className="contact-item" style={{ gridColumn: '1 / -1', padding: '0', overflow: 'hidden' }}>
