@@ -866,13 +866,13 @@ const nextEventText = nextEvent
              
               <h2>{user.fullName}</h2 >
               <p>{user.email}</p>
-            <div className="zd-chips">
+<div className="zd-chips">
   <ul className="zd-chip-list">
-    {/* Left column (Long items) */}
+    {/* Left column */}
     <div className="zd-col-left">
       <li>
         <span>
-          Reg.No:-{" "}
+          <b>Reg.No:</b>{" "}
           {admissionNumber ||
             user.admissionNumber ||
             (() => {
@@ -886,21 +886,18 @@ const nextEventText = nextEvent
         </span>
       </li>
       <li>
-        <span>Phone:- {user.phone && <FiPhone size={11} />} {user.phone}</span>
+        <span><b>Phone:</b> {user.phone && <FiPhone size={11} />} {user.phone}</span>
       </li>
-    <li>
-  <span>
-    Birthday:- {birthdayDate && <FiGift size={11} />}{" "}
-    {formattedBirthday}
-  </span>
-</li>
+      <li>
+        <span><b>Birthday:</b> {birthdayDate && <FiGift size={11} />}{" "}{formattedBirthday}</span>
+      </li>
     </div>
 
-    {/* Right column (Short items) */}
+    {/* Right column */}
     <div className="zd-col-right">
-      <li><span>Acc.Type:- {user.role || "Member"}</span></li>
-      <li><span>M.NO:- {user.membership_number || "Z#TEMP"}</span></li>
-      <li><span>Jumuia:- {user.homeJumuia?.name || "Not specified"}</span></li>
+      <li><span><b>Acc.Type:</b> {user.role || "Member"}</span></li>
+      <li><span><b>M.NO:</b> {user.membership_number || "Z#TEMP"}</span></li>
+      <li><span><b>Jumuia:</b> {user.homeJumuia?.name || "Not specified"}</span></li>
     </div>
   </ul>
 </div>
@@ -1527,7 +1524,20 @@ const nextEventText = nextEvent
 .zd h1,.zd h2,.zd h3,.zd p{margin:0}
 .zd button{font-family:inherit;cursor:pointer}
 .zd button:focus-visible,.zd a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.zd-wrap{max-width:1240px;margin:0 auto}
+.zd-wrap{
+  max-width:1240px;
+  margin:0 auto;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* This ensures the content ALWAYS respects the sidebar width at any zoom level */
+@media (min-width: 768px){
+  .zd-wrap{
+    padding-left: 85px; 
+    padding-right: 20px;
+  }
+}
 .spin{animation:zs 1s linear infinite}@keyframes zs{to{transform:rotate(360deg)}}
 
 .zd-toprow{display:contents}
@@ -1765,6 +1775,15 @@ const nextEventText = nextEvent
   overflow:hidden;
 }
 
+@media (min-width: 768px){
+  .zd-wrap{
+    /* If your sidebar is 70px wide, this ensures the content NEVER slides under it */
+    padding-left: 85px; 
+    padding-right: 16px;
+    margin: 0 auto;
+  }
+}
+
 .zd-pmain{
   display:flex;
   align-items:flex-start;
@@ -1852,30 +1871,53 @@ const nextEventText = nextEvent
   hyphens:none;
 }
 
-/* chips — wrap at word boundaries only */
-.zd-chips{
-  display:flex;
-  flex-wrap:wrap;
-  gap:6px 12px;
-  max-width:100%;
+/* chips — perfect 2-column layout that never breaks */
+.zd-chips {
+  width: 100%;
+  margin-top: 8px;
 }
-.zd-chips span{
-  display:inline-flex;
-  align-items:center;
-  gap:5px;
-  padding:0;
-  border:0;
-  border-radius:0;
-  font-size:11px;
-  font-weight:700;
-  text-transform:uppercase;
-  color:#334155;
-  background:transparent;
-  white-space:normal;
-  overflow-wrap:break-word;    /* 👈 break at word boundaries only */
-  word-break:normal;
-  hyphens:none;
-  max-width:100%;
+.zd-chip-list {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px 24px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+  .zd-col-left
+  {
+  margin-left: 85px;
+  }
+.zd-col-left, .zd-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.zd-chips span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #334155;
+  white-space: nowrap; /* Forces text to stay on one line */
+  overflow: hidden;    /* Hides overflowing text */
+  text-overflow: ellipsis; /* Adds ... if too long */
+}
+.zd-chips b {
+  font-weight: 800;
+  color: #0f172a;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+.zd-chips svg {
+  flex-shrink: 0;
+  color: #64748b;
+}
+@media (max-width: 480px) {
+  .zd-chip-list {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
 }
 
 /* profile button — sits on its own line when space is tight */
@@ -2565,6 +2607,8 @@ const nextEventText = nextEvent
   object-fit: cover !important;
   object-position: center !important;
 }
+
+
 
 /* DESKTOP — SMOOTHER COVER FADE */
 @media (min-width: 768px) {
