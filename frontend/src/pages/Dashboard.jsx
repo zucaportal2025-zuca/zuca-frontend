@@ -865,7 +865,17 @@ const nextEventText = nextEvent
             <div className="zd-pinfo">
              
               <h2>{user.fullName}</h2 >
-              <p>{user.email}</p>
+          <p>
+  <strong>Email: </strong>
+  <a 
+    href={`mailto:${user.email}`} 
+    style={{ color: '#00c900', textDecoration: 'underline' }}
+  >
+    {user.email}
+  </a>
+</p>
+
+
 <div className="zd-chips">
   <ul className="zd-chip-list">
     {/* Left column */}
@@ -924,21 +934,21 @@ const nextEventText = nextEvent
 
         <div className="zd-actions">
          <button onClick={() => navigate("/tools/pdf")} className="zd-act">
-  <FaFilePdf color="red" size={25} /><span> PDF tools</span>
+  <FaFilePdf color="red" size={19} /><span> PDF tools</span>
 </button>
           <button onClick={() => setScanner(true)} className="zd-act">
-  <QrCode size={25} color="#00c900" />
+  <QrCode size={21} color="#00c900" />
   <span style={{ color: '#000000', fontWeight: 'bold' }}><strong>SCAN QR CODE</strong></span>
 </button>
 
           <button onClick={() => window.dispatchEvent(new CustomEvent("openZUCAI"))} className="zd-act">
-            <FiMessageSquare size={25} color ="#000000" /><span>Ask ZUCA AI</span>
+            <FiMessageSquare size={19} color ="#000000" /><span>Ask ZUCA AI</span>
           </button>
           <button onClick={() => navigate("/feedback")} className="zd-act">
-            <FiAlertCircle size={25} color="blue" /><span>Feedback</span>
+            <FiAlertCircle size={19} color="blue" /><span>Feedback</span>
           </button>
           <button onClick={logout} className="zd-act danger">
-            <FiLogOut size={25} /><span>Exit</span>
+            <FiLogOut size={19} /><span>Exit</span>
           </button>
         </div>
         <br />
@@ -1464,7 +1474,7 @@ const nextEventText = nextEvent
     <button key={l} onClick={() => navigate(to)}>{l}</button>
   ))}
 </nav>
-          <p>© {new Date().getFullYear()} ZUCA Portal | v 1.0 | Created by <b>@CHRISWEBSYS</b></p>
+          <p>© {new Date().getFullYear()} ZUCA Portal | v 1.2 | Created by <b>@CHRISWEBSYS</b></p>
         </footer>
       </div>
 
@@ -1518,7 +1528,7 @@ const nextEventText = nextEvent
       <style>{`
     
 .zd{--ink:#0f172a;--mut:#64748b;--ln:#e2e8f0;--bg:#f8fafc;--red:#dc2626;
-  min-height:100vh;background:var(--bg);color:var(--ink);padding-bottom:78px;
+  min-height:100vh;background:var(--bg);color:var(--ink);padding-bottom:78px; margin-bottom:58px;
   font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif}
 .zd *{box-sizing:border-box}
 .zd h1,.zd h2,.zd h3,.zd p{margin:0}
@@ -2166,7 +2176,7 @@ const nextEventText = nextEvent
 @media (max-width:768px){
   .zd-actions{padding:10px 12px 0;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
   .zd-actions::-webkit-scrollbar{display:none}
-  .zd-act{flex-shrink:0;padding:8px 12px;font-size:12px}
+  .zd-act{flex-shrink:0;padding:8px 12px;font-size:10px}
   .zd-act.danger{margin-left:0}
 }
 .zd-greet-next{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:6px 12px;background:rgba(255,255,255,0);border:0px solid rgba(255,255,255,.32);color:#fff;border-radius:0px;font-size:11.5px;font-weight:600;cursor:pointer;backdrop-filter:blur(8px);transition:all .18s ease;pointer-events:auto;max-width:100%;white-space:normal;text-align:center}
@@ -3005,11 +3015,11 @@ body,
   }
 
   .zd-stats b {
-    font-size: 17px;
+    font-size: 12px;
   }
 
   .zd-stats small {
-    font-size: 11px;
+    font-size: 10px;
   }
 
   .zd-stats > * {
