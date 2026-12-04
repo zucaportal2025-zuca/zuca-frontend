@@ -866,7 +866,7 @@ const nextEventText = nextEvent
              
               <h2>{user.fullName}</h2 >
           <p>
-  <strong>Email: </strong>
+  <strong> </strong>
   <a 
     href={`mailto:${user.email}`} 
     style={{ color: '#00c900', textDecoration: 'underline' }}
