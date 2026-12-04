@@ -858,10 +858,20 @@ const nextEventText = nextEvent
 
         <div className="zd-prof">
           <div className="zd-pmain">
-            <div className="zd-pav" onClick={() => setSettings(true)} title="Change profile photo">
-              {user.profileImage ? <img src={user.profileImage} alt={user.fullName} /> : <span>{first[0].toUpperCase()}</span>}
-              <i className="zd-on" /><b><FiCamera size={12} /></b>
-            </div>
+           <div
+  className="zd-pav"
+  onClick={() => navigate("/profile-settings")}
+  title="Change profile photo"
+>
+  {user.profileImage ? (
+    <img src={user.profileImage} alt={user.fullName} />
+  ) : (
+    <span>{first[0].toUpperCase()}</span>
+  )}
+  <i className="zd-on" />
+  <b><FiCamera size={12} /></b>
+</div>
+
             <div className="zd-pinfo">
              
               <h2>{user.fullName}</h2 >

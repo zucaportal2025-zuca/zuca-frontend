@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import BASE_URL from "../api";
-import { FiCalendar, FiUpload, FiCheck, FiImage, FiX } from "react-icons/fi";
+import { FiCalendar, FiUpload, FiCheck, FiImage, FiX, FiEye } from "react-icons/fi";
 
 export default function BirthdaySettings({ user, onUpdate }) {
   const [loading, setLoading] = useState(false);
@@ -148,17 +148,88 @@ export default function BirthdaySettings({ user, onUpdate }) {
             <label style={styles.label}>Your Photo</label>
             <div style={styles.photoUpload}>
               {photo ? (
-                <div style={styles.photoPreview} className="birthday-photo-preview">
-                  <img src={photo} alt="Birthday" style={styles.photoImg} />
-                  <div style={styles.photoOverlay} className="birthday-photo-overlay">
-                    <label style={styles.changePhotoBtn} className="birthday-change-photo-btn">
-                      <FiUpload size={14} />
-                      <span>Change Photo</span>
-                      <input type="file" accept="image/*" onChange={handleFileUpload} style={styles.hiddenInput} />
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  {/* Preview */}
+                  <div style={styles.photoPreview} className="birthday-photo-preview">
+                    <img src={photo} alt="Birthday" style={styles.photoImg} />
+                  </div>
+                  
+                  {/* 👇 ALWAYS-VISIBLE ACTION BUTTONS 👇 */}
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = photo.startsWith("http") ? photo : `${BASE_URL}/${photo}`;
+                        window.open(url, "_blank");
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: "10px 14px",
+                        background: "#ffffff",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: 8,
+                        color: "#0f172a",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 6,
+                        minWidth: 120,
+                      }}
+                    >
+                      <FiEye size={14} /> View Image
+                    </button>
+                    
+                    <label
+                      style={{
+                        flex: 1,
+                        padding: "10px 14px",
+                        background: "#2563eb",
+                        border: "none",
+                        borderRadius: 8,
+                        color: "#fff",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 6,
+                        minWidth: 120,
+                      }}
+                    >
+                      <FiUpload size={14} /> Change Image
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleFileUpload}
+                        style={styles.hiddenInput}
+                      />
                     </label>
-                    <button onClick={handleRemovePhoto} style={styles.removePhotoBtn} className="birthday-remove-photo-btn">
-                      <FiX size={14} />
-                      <span>Remove</span>
+                    
+                    <button
+                      type="button"
+                      onClick={handleRemovePhoto}
+                      style={{
+                        flex: 1,
+                        padding: "10px 14px",
+                        background: "#fef2f2",
+                        border: "1px solid #fecaca",
+                        borderRadius: 8,
+                        color: "#dc2626",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 6,
+                        minWidth: 120,
+                      }}
+                    >
+                      <FiX size={14} /> Remove
                     </button>
                   </div>
                 </div>

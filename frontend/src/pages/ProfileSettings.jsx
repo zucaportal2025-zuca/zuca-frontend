@@ -11,6 +11,8 @@ import {
 } from "react-icons/fi";
 import BASE_URL from "../api";
 import zucaLogo from "../assets/zuca-logo.png";
+import jsPDF from "jspdf";
+import html2canvas from "html2canvas";
 
 import ProfileImageCropper from "../components/ProfileImageCropper";
 import FingerprintRegistration from "../components/FingerprintRegistration";
@@ -18,13 +20,13 @@ import { FaFingerprint, FaUniversity } from "react-icons/fa";
 import BirthdaySettings from "../components/BirthdaySettings";
 
 const guiltMessages = [
-  "🎵 You'll miss the beautiful choir hymns...",
-  "🙏 Who will pray with us at mass?",
-  "🏠 Your Jumuia family will miss you dearly...",
-  "💬 The community chat won't be the same without you...",
-  "📸 All those gallery memories together...",
-  "🎮 Who will challenge us to Bible Trivia now?",
-  "⛪ Sunday mass won't feel complete without you...",
+  "You'll miss the beautiful choir hymns...",
+  "Who will pray with us at mass?",
+  "Your Jumuia family will miss you dearly...",
+  "The community chat won't be the same without you...",
+  "All those gallery memories together...",
+  "Who will challenge us to Bible Trivia now?",
+  "Sunday mass won't feel complete without you...",
 ];
 
 /* ================================================================
@@ -836,7 +838,9 @@ function ProfileSettings({ user, onUserUpdate }) {
   const [profileImage, setProfileImage] = useState(null);
   const [uploadingImage, setUploadingImage] = useState(false);
 
-  const fileInputRef = useRef(null);
+
+    const fileInputRef = useRef(null);
+  const cardRef = useRef(null);
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteStep, setDeleteStep] = useState(0);
@@ -1245,7 +1249,7 @@ function ProfileSettings({ user, onUserUpdate }) {
 
   const handleFingerprintRegistered = () => {
     setFingerprintUpdated((prev) => !prev);
-    setSuccess("✅ Fingerprint settings updated!");
+    setSuccess("Fingerprint settings updated!");
     setTimeout(() => setSuccess(""), 3000);
   };
 
@@ -1278,7 +1282,7 @@ function ProfileSettings({ user, onUserUpdate }) {
   return (
     <div style={s.page}>
       {/* HERO */}
-      <div style={s.hero}>
+    <div style={s.hero}>  
         {coverImage ? (
           <>
             <img src={coverImage} alt="Cover" style={s.heroCoverImage} />
@@ -1301,186 +1305,14 @@ function ProfileSettings({ user, onUserUpdate }) {
         >
           <FiArrowLeft size={18} />
         </button>
+</div>
 
-        <div style={s.heroCoverControls}>
-          <label
-            style={{
-              ...s.heroControlBtn,
-              opacity: uploadingCover ? 0.6 : 1,
-              cursor: uploadingCover ? "not-allowed" : "pointer",
-            }}
-            title="Upload cover photo"
-          >
-            {uploadingCover ? (
-              <span style={s.heroControlSpinner} />
-            ) : (
-              <FiCamera size={14} />
-            )}
-            <span>Cover</span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/*"
-              hidden
-              ref={coverInputRef}
-              onChange={handleCoverSelect}
-              disabled={uploadingCover}
-            />
-          </label>
+       
+          
+          
 
-          <button
-            type="button"
-            data-theme-trigger
-            onClick={() => setShowThemePicker((v) => !v)}
-            style={s.heroControlBtn}
-            title="Choose theme"
-          >
-            <FiSliders size={14} />
-            <span>Theme</span>
-          </button>
 
-          {coverImage && (
-            <button
-              type="button"
-              onClick={handleRemoveCover}
-              style={s.heroControlBtn}
-              title="Remove cover"
-            >
-              <FiTrash2 size={14} />
-              <span>Remove</span>
-            </button>
-          )}
-        </div>
-
-        {/* THEME PICKER */}
-        <AnimatePresence>
-          {showThemePicker && (
-            <motion.div
-              data-theme-picker
-              initial={{ opacity: 0, y: -8, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.97 }}
-              transition={{ duration: 0.15 }}
-              style={s.themePicker}
-            >
-              <div style={s.themePickerHeader}>
-                <span>Choose a banner theme</span>
-                <button
-                  type="button"
-                  onClick={() => setShowThemePicker(false)}
-                  style={s.themePickerClose}
-                  aria-label="Close"
-                >
-                  ✕
-                </button>
-              </div>
-              <div style={s.themeGrid}>
-                {Object.entries(THEMES).map(([id, gradient]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      handleThemeChange(id);
-                      setShowThemePicker(false);
-                    }}
-                    style={{
-                      ...s.themeSwatch,
-                      background: gradient,
-                      outline: theme === id ? "3px solid #ffffff" : "none",
-                      boxShadow:
-                        theme === id
-                          ? "0 0 0 2px #0f172a, 0 6px 16px -6px rgba(0,0,0,0.5)"
-                          : "0 2px 6px -3px rgba(0,0,0,0.3)",
-                    }}
-                    title={id}
-                  >
-                    {theme === id && <span style={s.themeSwatchCheck}>✓</span>}
-                  </button>
-                ))}
-              </div>
-              <p style={s.themePickerHint}>
-                Upload a cover photo to override the theme.
-              </p>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <div style={s.heroContent}>
-          <div style={s.heroAvatarWrap}>
-            <div
-              style={s.heroAvatar}
-              onClick={() => profileImage && setShowFullImage(true)}
-            >
-              {profileImage ? (
-                <img
-                  src={profileImage}
-                  alt={user?.fullName}
-                  style={s.heroAvatarImg}
-                />
-              ) : (
-                <div style={s.heroAvatarFallback}>{initials}</div>
-              )}
-            </div>
-
-            <label
-              style={{
-                ...s.heroCameraBtn,
-                opacity: uploadingImage ? 0.6 : 1,
-                cursor: uploadingImage ? "not-allowed" : "pointer",
-              }}
-              title="Change profile photo"
-            >
-              {uploadingImage ? (
-                <span style={s.cameraSpinner} />
-              ) : (
-                <FiCamera size={16} />
-              )}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/*"
-                hidden
-                ref={fileInputRef}
-                onChange={handleImageSelect}
-                disabled={uploadingImage}
-              />
-            </label>
-          </div>
-
-          <div style={s.heroIdentity}>
-            <h1 style={s.heroName}>{user?.fullName || "Your Name"}</h1>
-            <p style={s.heroEmail}>{user?.email}</p>
-
-            <div style={s.heroMeta}>
-              <span style={s.roleBadge}>{user?.role || "Member"}</span>
-              {user?.phone && (
-                <span style={s.metaChip}>
-                  <FiPhone size={12} /> {user.phone}
-                </span>
-              )}
-              {user?.homeJumuia?.name && (
-                <span style={s.metaChip}> {user.homeJumuia.name}</span>
-              )}
-              {user?.admissionNumber && (
-                <span style={s.metaChip}>
-                  <FaUniversity size={12}/> {user.admissionNumber}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {profileImage && (
-            <button
-              type="button"
-              onClick={handleRemovePhoto}
-              style={s.heroRemoveBtn}
-              disabled={uploadingImage}
-              title="Remove profile photo"
-            >
-              <FiTrash2 size={14} />
-              Remove photo
-            </button>
-          )}
-        </div>
-      </div>
+         
 
       {/* TABS */}
       <div style={s.tabsWrap}>
@@ -1604,7 +1436,7 @@ function ProfileSettings({ user, onUserUpdate }) {
                     icon={<FiCreditCard color="black" size={16} />}
                   >
                     <div style={idStyles.cardWrap}>
-                      <div style={idStyles.card}>
+                      <div style={idStyles.card} ref={cardRef}>
                         <div style={idStyles.cardDeco1} aria-hidden="true" />
                         <div style={idStyles.cardDeco2} aria-hidden="true" />
                         <div style={idStyles.cardGrid} aria-hidden="true" />
@@ -1695,11 +1527,42 @@ function ProfileSettings({ user, onUserUpdate }) {
                       <div style={idStyles.actions}>
                         <button
                           type="button"
-                          onClick={() => window.print()}
+                          onClick={async () => {
+                            if (!cardRef.current) return;
+                            try {
+                              setSuccess("Generating PDF...");
+                              
+                              // 1. Take a snapshot of the card
+                              const canvas = await html2canvas(cardRef.current, {
+                                scale: 2, // High resolution
+                                useCORS: true, // For images
+                                backgroundColor: null,
+                              });
+
+                              // 2. Setup the PDF
+                              const imgData = canvas.toDataURL("image/png");
+                              const pdf = new jsPDF({
+                                orientation: "landscape",
+                                unit: "px",
+                                format: [canvas.width, canvas.height],
+                              });
+
+                              // 3. Add the image and save
+                              pdf.addImage(imgData, "PNG", 0, 0, canvas.width, canvas.height);
+                              pdf.save(`${user?.fullName || "Member"}_ZUCA_ID.pdf`);
+                              
+                              setSuccess("ID card downloaded successfully!");
+                              setTimeout(() => setSuccess(""), 3000);
+                            } catch (err) {
+                              console.error("PDF generation error:", err);
+                              setError("Failed to generate PDF.");
+                              setTimeout(() => setError(""), 3000);
+                            }
+                          }}
                           style={idStyles.actionBtnPrimary}
                         >
                           <FiPrinter size={14} />
-                          Print card
+                          Download PDF
                         </button>
                         <button
                           type="button"
@@ -1851,19 +1714,19 @@ function ProfileSettings({ user, onUserUpdate }) {
                         {deleteStep === 0 && (
                           <>
                             <p style={dz.confirmTitle}>
-                              😢 Are you absolutely sure?
+                              Are you absolutely sure?
                             </p>
                             <div style={dz.lossBox}>
                               <p style={dz.lossTitle}>
                                 You will permanently lose:
                               </p>
                               <ul style={dz.lossList}>
-                                <li>📊 All attendance records</li>
-                                <li>💰 Contribution history</li>
-                                <li>🏠 Jumuia membership</li>
-                                <li>💬 All messages</li>
-                                <li>👑 Executive positions</li>
-                                <li>📸 Uploaded media</li>
+                                <li>All attendance records</li>
+                                <li>Contribution history</li>
+                                <li>Jumuia membership</li>
+                                <li>All messages</li>
+                                <li>Executive positions</li>
+                                <li>Uploaded media</li>
                               </ul>
                             </div>
                             <p style={dz.guiltText}>
@@ -1881,7 +1744,7 @@ function ProfileSettings({ user, onUserUpdate }) {
                                 onClick={resetDeleteFlow}
                                 style={dz.cancelBtn}
                               >
-                                Never mind, I'll stay 🙏
+                                Never mind, I'll stay
                               </button>
                               <button
                                 type="button"
@@ -1897,7 +1760,7 @@ function ProfileSettings({ user, onUserUpdate }) {
                         {deleteStep === 1 && (
                           <>
                             <p style={dz.confirmTitle}>
-                              📝 Why are you leaving?
+                              Why are you leaving?
                             </p>
                             <select
                               value={deleteReason}
@@ -1906,16 +1769,16 @@ function ProfileSettings({ user, onUserUpdate }) {
                             >
                               <option value="">Select a reason...</option>
                               <option value="graduated">
-                                🎓 Graduated / Completed studies
+                                Graduated / Completed studies
                               </option>
                               <option value="transferred">
-                                🏫 Transferred to another school
+                                Transferred to another school
                               </option>
                               <option value="inactive">
-                                😴 No longer active in ZUCA
+                                No longer active in ZUCA
                               </option>
-                              <option value="privacy">🔒 Privacy concerns</option>
-                              <option value="other">💬 Other</option>
+                              <option value="privacy">Privacy concerns</option>
+                              <option value="other">Other</option>
                             </select>
                             <div style={dz.btnRow}>
                               <button
@@ -1939,7 +1802,7 @@ function ProfileSettings({ user, onUserUpdate }) {
                         {deleteStep === 2 && (
                           <>
                             <p style={dz.confirmTitle}>
-                              ⚠️ Final Confirmation
+                              Final Confirmation
                             </p>
                             <p style={dz.typeLabel}>
                               Type{" "}
@@ -2015,7 +1878,7 @@ function ProfileSettings({ user, onUserUpdate }) {
                                 marginBottom: 8,
                               }}
                             >
-                              😭 This is really happening...
+                              This is really happening...
                             </p>
                             <p style={{ color: "#64748b", marginBottom: 16 }}>
                               Deleting in {deleteCountdown}s...
@@ -2043,7 +1906,7 @@ function ProfileSettings({ user, onUserUpdate }) {
                                 ? `Wait ${deleteCountdown}s...`
                                 : deleting
                                 ? "Deleting..."
-                                : "💔 Yes, Delete Forever"}
+                                : "Yes, Delete Forever"}
                             </button>
                             <button
                               type="button"
@@ -2059,7 +1922,7 @@ function ProfileSettings({ user, onUserUpdate }) {
                                 textDecoration: "underline",
                               }}
                             >
-                              I changed my mind! Keep my account 🙏
+                              I changed my mind! Keep my account
                             </button>
                           </div>
                         )}
@@ -2154,13 +2017,7 @@ function Section({ title, description, icon, accent = "#3b82f6", children }) {
   return (
     <div style={s.section}>
       <div style={s.sectionHeader}>
-        <div
-          style={{
-            ...s.sectionIconWrap,
-            background: `${accent}15`,
-            color: accent,
-          }}
-        >
+        <div style={s.sectionIconWrap}>
           {icon}
         </div>
         <div style={s.sectionHeaderText}>
@@ -2269,11 +2126,24 @@ const s = {
     objectFit: "cover",
   },
 
+    heroMetaGrid: {
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
+    gap: "6px 24px",
+    marginTop: 10,
+  },
+
+  metaCol: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "6px",
+  },
+
   heroCoverOverlay: {
     position: "absolute",
     inset: 0,
     background:
-      "linear-gradient(180deg, rgba(15,23,42,0.15) 0%, rgba(15,23,42,0.65) 100%)",
+      "linear-gradient(180deg, rgba(0,0,0,.35) 0%, rgba(0,0,0,.08) 38%, rgba(255,255,255,.12) 45%, rgba(255,255,255,.78) 78%, #fffffff8 98%)",
   },
 
   heroBackBtn: {
@@ -2405,6 +2275,32 @@ const s = {
     lineHeight: 1.4,
   },
 
+  metaChipBold: {
+    fontWeight: 800,
+    color: "#0f172a",
+    textTransform: "uppercase",
+    fontSize: 10.5,
+    marginRight: 4,
+    letterSpacing: "0.03em",
+  },
+
+  metaChip: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    background: "transparent",
+    border: "none",
+    color: "#334155",
+    fontSize: 12,
+    fontWeight: 600,
+    padding: "0",
+    borderRadius: 0,
+    maxWidth: "100%",
+    whiteSpace: "normal",
+    overflowWrap: "anywhere",
+    lineHeight: 1.4,
+  },
+
   heroContent: {
     position: "relative",
     zIndex: 1,
@@ -2413,13 +2309,16 @@ const s = {
     padding: "40px 24px 0",
     display: "flex",
     alignItems: "flex-end",
-    gap: 20,
+    gap: 24,
     flexWrap: "wrap",
+    minHeight: 200,
   },
 
   heroAvatarWrap: {
     position: "relative",
     flexShrink: 0,
+    marginBottom: "-46px",
+    zIndex: 2,
   },
 
   heroAvatar: {
@@ -2487,25 +2386,28 @@ const s = {
   },
 
   heroName: {
-    fontSize: 26,
-    fontWeight: 800,
+    fontSize: 28,
+    fontWeight: 900,
     margin: 0,
-    letterSpacing: "-0.02em",
-    lineHeight: 1.2,
-    textShadow: "0 2px 8px rgba(0,0,0,0.15)",
+    letterSpacing: "-0.5px",
+    lineHeight: 1.1,
+    color: "#0f172a",
     whiteSpace: "normal",
     overflowWrap: "break-word",
     wordBreak: "normal",
     hyphens: "none",
+    textTransform: "uppercase",
   },
 
   heroEmail: {
     fontSize: 14,
-    margin: "6px 0 10px",
-    color: "rgba(255,255,255,0.85)",
+    margin: "6px 0 16px",
+    color: "#059669",
+    textDecoration: "underline",
     overflowWrap: "anywhere",
     wordBreak: "break-all",
     lineHeight: 1.4,
+    fontWeight: 500,
   },
 
   heroMeta: {
@@ -2528,21 +2430,6 @@ const s = {
     WebkitBackdropFilter: "blur(6px)",
   },
 
-  metaChip: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 4,
-    background: "rgba(255, 255, 255, 0)",
-    border: "1px solid rgba(255, 255, 255, 0.01)",
-    color: "white",
-    fontSize: 11.5,     
-    fontWeight: 600,
-    padding: "4px 10px",
-    borderRadius: 999,
-    maxWidth: "100%",
-    overflowWrap: "anywhere",
-    wordBreak: "break-word",
-  },
 
   heroRemoveBtn: {
     display: "flex",
@@ -2565,10 +2452,10 @@ const s = {
 
   tabsWrap: {
     maxWidth: 1100,
-    margin: "-28px auto 0",
+    margin: "-46px auto 0",
     padding: "0 24px",
     position: "relative",
-    zIndex: 2,
+    zIndex: 3,
   },
 
   tabs: {
@@ -2656,11 +2543,12 @@ const s = {
   sectionIconWrap: {
     width: 36,
     height: 36,
-    borderRadius: 10,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
+    background: "transparent",
+    border: "none",
   },
 
   sectionHeaderText: { flex: "1 1 200px", minWidth: 0 },
@@ -2831,7 +2719,7 @@ const s = {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    zIndex: 1100,
+    zIndex: 9999, /* Increased to stay above tabs */
   },
 
   fullImgContent: {

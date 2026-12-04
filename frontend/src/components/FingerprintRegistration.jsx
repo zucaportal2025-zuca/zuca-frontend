@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import BASE_URL from '../api';
-import { FaFingerprint, FaPiedPiper } from 'react-icons/fa';
+import { FaFingerprint } from 'react-icons/fa';
 
 const FingerprintRegistration = ({ onRegistered }) => {
   const [isRegistered, setIsRegistered] = useState(false);
@@ -32,12 +32,6 @@ const FingerprintRegistration = ({ onRegistered }) => {
               
               if (data.credentials && data.credentials.length > 0) {
                 setRegisteredDevices(data.credentials);
-                
-                // ✅ Check if current device is already registered
-                // We'll check by looking at the device name or just count
-                // Since we don't have a unique device ID, we check if there's at least one
-                // For now, assume if there are devices, this might be one of them
-                // User can always register again if needed
                 setIsCurrentDeviceRegistered(false); // Allow registration on new device
               }
             }
@@ -160,7 +154,7 @@ const FingerprintRegistration = ({ onRegistered }) => {
 
       if (registerRes.ok) {
         setIsRegistered(true);
-        setSuccess(`✅ Fingerprint registered on this device!`);
+        setSuccess('Fingerprint registered on this device!');
         
         if (registerData.credentials) {
           setRegisteredDevices(registerData.credentials);
@@ -212,9 +206,8 @@ const FingerprintRegistration = ({ onRegistered }) => {
         if (data.remaining === 0) {
           setIsRegistered(false);
           setRegisteredDevices([]);
-          setSuccess('🗑️ All fingerprints removed!');
+          setSuccess('All fingerprints removed!');
         } else {
-          // Refetch updated list
           const statusRes = await fetch(`${BASE_URL}/api/biometric/status`, {
             headers: { 'Authorization': `Bearer ${token}` }
           });
@@ -223,7 +216,7 @@ const FingerprintRegistration = ({ onRegistered }) => {
             setRegisteredDevices(statusData.credentials);
           }
           setIsRegistered(data.remaining > 0);
-          setSuccess('🗑️ Fingerprint removed from this device!');
+          setSuccess('Fingerprint removed from this device!');
         }
         
         if (onRegistered) onRegistered();
@@ -241,7 +234,9 @@ const FingerprintRegistration = ({ onRegistered }) => {
   if (!isSupported) {
     return (
       <div style={styles.container}>
-        <div style={styles.icon}>🔒</div>
+        <div style={styles.icon}>
+          <FaFingerprint size={32} color="#94a3b8" />
+        </div>
         <p style={styles.message}>Fingerprint not supported on this device</p>
         <p style={styles.subMessage}>Your device does not have a fingerprint sensor</p>
       </div>
@@ -263,7 +258,7 @@ const FingerprintRegistration = ({ onRegistered }) => {
             exit={{ opacity: 0 }}
             style={styles.errorBox}
           >
-            ❌ {error}
+            {error}
           </motion.div>
         )}
         {success && (
@@ -285,13 +280,13 @@ const FingerprintRegistration = ({ onRegistered }) => {
             ...styles.statusValue,
             color: isRegistered ? '#10b981' : '#f53a0b'
           }}>
-            {isRegistered ? ' Registered' : ' Not Registered'}
+            {isRegistered ? 'Registered' : 'Not Registered'}
           </span>
         </div>
         
         {registeredDevices.length > 0 && (
           <div style={styles.devicesContainer}>
-            <div style={styles.devicesTitle}><FaPiedPiper></FaPiedPiper> Registered Devices ({registeredDevices.length}):</div>
+            <div style={styles.devicesTitle}>Registered Devices ({registeredDevices.length}):</div>
             {registeredDevices.map((device, index) => (
               <div key={index} style={styles.deviceItem}>
                 <span style={styles.deviceName}>
@@ -303,14 +298,13 @@ const FingerprintRegistration = ({ onRegistered }) => {
               </div>
             ))}
             <div style={styles.deviceNote}>
-               Register separately on each device you use
+              Register separately on each device you use
             </div>
           </div>
         )}
       </div>
 
       <div style={styles.buttonContainer}>
-        {/* ✅ ALWAYS show Register button when supported */}
         <motion.button
           onClick={registerFingerprint}
           disabled={isRegistering}
@@ -334,7 +328,6 @@ const FingerprintRegistration = ({ onRegistered }) => {
           )}
         </motion.button>
 
-        {/* ✅ Show Remove button only if registered */}
         {isRegistered && (
           <motion.button
             onClick={() => removeFingerprint(null)}
@@ -351,7 +344,7 @@ const FingerprintRegistration = ({ onRegistered }) => {
                 <span style={styles.spinner}>⟳</span> Removing...
               </span>
             ) : (
-              `🗑️ Remove All Fingerprints`
+              'Remove All Fingerprints'
             )}
           </motion.button>
         )}
@@ -359,8 +352,8 @@ const FingerprintRegistration = ({ onRegistered }) => {
 
       <p style={styles.helpText}>
         {isRegistered && registeredDevices.length > 0 
-          ? ` Registered on ${registeredDevices.length} device(s). Click "Add This Device" to register another device.`
-          : '💡 Register your fingerprint for faster login next time.'
+          ? `Registered on ${registeredDevices.length} device(s). Click "Add This Device" to register another device.`
+          : 'Register your fingerprint for faster login next time.'
         }
       </p>
     </div>

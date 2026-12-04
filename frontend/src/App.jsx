@@ -732,7 +732,7 @@ function AppContent() {
           <Route path="/pay/campaign/:campaignId" element={<PaymentPage />} />
           <Route path="/attendance/link/:token" element={<LinkCheckin />} />
           <Route path="/scan/:token" element={<ScanPage />} />
-          <Route path="/profile" element={<ProfilePage />} />
+       
 
 
 {/* ================= SHAREABLE ZUCA AI ================= */}
@@ -810,6 +810,7 @@ function AppContent() {
             <Route path="/mass-readings/:id" element={<MassReadingDetail />} />
             <Route path="/mass-readings/upload" element={<MassReadingUpload />} />
             <Route path="/mass-readings/edit/:id" element={<MassReadingEdit />} />
+               <Route path="/profile" element={<ProfilePage />} />
 
             <Route path="/executive/minutes" element={<ExecutiveMinutes />} />
             <Route
