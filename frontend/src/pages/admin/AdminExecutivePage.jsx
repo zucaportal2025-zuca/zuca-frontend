@@ -2107,7 +2107,7 @@ export default function AdminExecutivePage() {
         }
 
         .exec-button-primary {
-          background: var(--exec-navy);
+          background: #1d426d;
           color: white;
         }
 
