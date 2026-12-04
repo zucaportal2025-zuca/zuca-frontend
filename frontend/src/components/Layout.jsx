@@ -27,7 +27,7 @@ import { MdWavingHand } from "react-icons/md";
 
 const SIDEBAR_FULL = 230;
 const SIDEBAR_RAIL_DESKTOP = 56;
-const SIDEBAR_RAIL_MOBILE = 40;
+const SIDEBAR_RAIL_MOBILE = 0;
 const TABLET_BREAK = 1024;
 const MOBILE_BREAK = 768;
 
