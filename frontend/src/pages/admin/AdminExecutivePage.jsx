@@ -34,6 +34,7 @@ import {
   ShieldCheck,
   Trash2,
   UserPlus,
+  UserMinus,
    Users,
   X,
   GitBranch,
@@ -669,6 +670,39 @@ export default function AdminExecutivePage() {
     );
   };
 
+    const reassignMemberSilently = async (positionId, newUser) => {
+    const existing = assignmentByPosition.get(String(positionId));
+
+    if (existing) {
+      try {
+        await api.delete(`${BASE}/assignments/${getId(existing)}`);
+      } catch (error) {
+        throw new Error(
+          error?.response?.data?.message ||
+            "Unable to update this position."
+        );
+      }
+    }
+
+    const response = unwrap(
+      await api.post(`${BASE}/assignments/bulk`, {
+        items: [{ userId: getId(newUser), positionId }],
+      })
+    );
+
+    const created = Array.isArray(response?.created)
+      ? response.created.length
+      : Number(response?.created || 0);
+
+    if (created === 0) {
+      throw new Error(
+        response?.skipped?.[0]?.reason ||
+          response?.errors?.[0]?.message ||
+          "Unable to update this position."
+      );
+    }
+  };
+
   const submitAssignment = async () => {
     if (!assignUser) {
       notify("Select a member first.", "error");
@@ -683,47 +717,64 @@ export default function AdminExecutivePage() {
     setSaving(true);
 
     try {
-      const items = assignPositionIds.map((positionId) => ({
-        userId: getId(assignUser),
-        positionId,
-      }));
+      const occupied = [];
+      const vacant = [];
 
-      const response = unwrap(
-        await api.post(`${BASE}/assignments/bulk`, { items })
-      );
+      assignPositionIds.forEach((positionId) => {
+        if (assignmentByPosition.has(String(positionId))) {
+          occupied.push(String(positionId));
+        } else {
+          vacant.push(String(positionId));
+        }
+      });
 
-      const created = response?.created;
-      const skipped = response?.skipped;
-      const errors = response?.errors;
-
-      const createdCount = Array.isArray(created)
-        ? created.length
-        : Number(created || 0);
-
-      const skippedCount = Array.isArray(skipped)
-        ? skipped.length
-        : Number(skipped || 0);
-
-      const errorCount = Array.isArray(errors)
-        ? errors.length
-        : Number(errors || 0);
-
-      if (createdCount > 0) {
-        notify(
-          `${createdCount} appointment(s) created${
-            skippedCount || errorCount
-              ? `; ${skippedCount + errorCount} item(s) need attention`
-              : ""
-          }.`,
-          skippedCount || errorCount ? "error" : "success"
-        );
-      } else {
-        notify(
-          response?.message ||
-            "No appointments were created. Check the skipped items.",
-          "error"
-        );
+      for (const positionId of occupied) {
+        await reassignMemberSilently(positionId, assignUser);
       }
+
+      if (vacant.length) {
+        const items = vacant.map((positionId) => ({
+          userId: getId(assignUser),
+          positionId,
+        }));
+
+        const response = unwrap(
+          await api.post(`${BASE}/assignments/bulk`, { items })
+        );
+
+        const created = response?.created;
+        const skipped = response?.skipped;
+        const errors = response?.errors;
+
+        const createdCount = Array.isArray(created)
+          ? created.length
+          : Number(created || 0);
+
+        const skippedCount = Array.isArray(skipped)
+          ? skipped.length
+          : Number(skipped || 0);
+
+        const errorCount = Array.isArray(errors)
+          ? errors.length
+          : Number(errors || 0);
+
+        if (createdCount === 0 && (skippedCount || errorCount)) {
+          notify(
+            skipped?.[0]?.reason ||
+              errors?.[0]?.message ||
+              "Some appointments could not be created.",
+            "error"
+          );
+          setSaving(false);
+          return;
+        }
+      }
+
+      notify(
+        occupied.length
+          ? "Appointment updated successfully."
+          : "Appointment created successfully."
+      );
 
       setAssignModal(false);
       setAssignUser(null);
@@ -731,9 +782,11 @@ export default function AdminExecutivePage() {
       setSelectedPositionIds([]);
       await fetchAll(false);
     } catch (error) {
-      console.error("Bulk assignment error:", error);
+      console.error("Assignment error:", error);
       notify(
-        error?.response?.data?.message || "Unable to complete assignments.",
+        error?.response?.data?.message ||
+          error?.message ||
+          "Unable to complete the appointment.",
         "error"
       );
     } finally {
@@ -924,7 +977,7 @@ export default function AdminExecutivePage() {
               </div>
             </div>
 
-            <div className="exec-tree-meta">
+                      <div className="exec-tree-meta">
               {assignment ? (
                 <span className="exec-assigned-name">
                   <span className="exec-online-dot" />
@@ -938,6 +991,46 @@ export default function AdminExecutivePage() {
                 <span className="exec-mini-label">Hidden</span>
               )}
 
+              {assignment ? (
+                <>
+                  <button
+                    type="button"
+                    className="exec-icon-button"
+                    title="Change assigned member"
+                    onClick={() => openAssignModal([id])}
+                  >
+                   <UserPlus size={15} color="green" />
+                  </button>
+                  <button
+                    type="button"
+                    className="exec-icon-button exec-danger-icon"
+                    title="Remove assigned member"
+                    onClick={() =>
+                      setConfirmAction({
+                        title: "Remove appointment",
+                        description: `Remove ${getUserName(assignment.user)} from ${getPositionTitle(position)}? The appointment will be moved to executive history.`,
+                        confirmLabel: "Remove appointment",
+                        onConfirm: async () => {
+                          await removeAssignment(assignment);
+                          setConfirmAction(null);
+                        },
+                      })
+                    }
+                  >
+                    <X size={15} />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="exec-icon-button"
+                  title="Assign a member"
+                  onClick={() => openAssignModal([id])}
+                >
+                 <UserPlus size={15} color="green" />
+                </button>
+              )}
+
               <button
                 type="button"
                 className="exec-icon-button"
@@ -945,6 +1038,15 @@ export default function AdminExecutivePage() {
                 onClick={() => openEditPosition(position)}
               >
                 <Pencil size={15} />
+              </button>
+
+              <button
+                type="button"
+                className="exec-icon-button exec-danger-icon"
+                title="Delete position"
+                onClick={() => requestDeletePosition(position)}
+              >
+                <Trash2 size={15} />
               </button>
             </div>
           </div>
@@ -1382,7 +1484,7 @@ export default function AdminExecutivePage() {
               className="exec-button exec-button-primary exec-button-small"
               onClick={() => openAssignModal(selectedPositionIds)}
             >
-              <UserPlus size={15} />
+             <UserPlus size={15} color="green" />
               Assign member to selected
             </button>
             <button
@@ -1483,14 +1585,43 @@ export default function AdminExecutivePage() {
                       </td>
                       <td>
                         <div className="exec-row-actions">
-                          {!assignment && (
+                          {assignment ? (
+                            <>
+                              <button
+                                type="button"
+                                className="exec-icon-button"
+                                title="Change assigned member"
+                                onClick={() => openAssignModal([id])}
+                              >
+                               <UserPlus size={16} color="#f97316" />
+                              </button>
+                              <button
+                                type="button"
+                                className="exec-icon-button exec-danger-icon"
+                                title="Remove assigned member"
+                                onClick={() =>
+                                  setConfirmAction({
+                                    title: "Remove appointment",
+                                    description: `Remove ${getUserName(assignment.user)} from ${getPositionTitle(position)}? The appointment will be moved to executive history.`,
+                                    confirmLabel: "Remove appointment",
+                                    onConfirm: async () => {
+                                      await removeAssignment(assignment);
+                                      setConfirmAction(null);
+                                    },
+                                  })
+                                }
+                              >
+                                                                <UserMinus size={16} color="red" />
+                              </button>
+                            </>
+                          ) : (
                             <button
                               type="button"
                               className="exec-icon-button"
                               title="Assign a member"
                               onClick={() => openAssignModal([id])}
                             >
-                              <UserPlus size={16} />
+                             <UserPlus size={16} color="#f97316" />
                             </button>
                           )}
                           <button
@@ -1766,7 +1897,7 @@ export default function AdminExecutivePage() {
                 className="exec-button exec-button-primary"
                 onClick={() => openAssignModal()}
               >
-                <UserPlus size={16} /> Create appointment
+               <UserPlus size={16} color="#f97316" /> Create appointment
               </button>
             }
           />
@@ -1859,7 +1990,7 @@ export default function AdminExecutivePage() {
                         setAssignModal(true);
                       }}
                     >
-                      <UserPlus size={16} />
+                     <UserPlus size={16} color="#f97316" />
                       Assign to position
                     </button>
                   </article>
@@ -2019,7 +2150,7 @@ export default function AdminExecutivePage() {
                 {recentAssignments.map((item, index) => (
                   <div className="exec-history-item" key={getId(item) || index}>
                     <div className="exec-history-icon">
-                      <UserPlus size={16} />
+                     <UserPlus size={16} color="#f97316" />
                     </div>
                     <div>
                       <strong>{getUserName(item.user || item)}</strong>
