@@ -1937,6 +1937,7 @@ const mainCSS = `
   .mp-sheet-overlay{
     position:fixed;inset:0;background:rgba(15,23,42,.55);
     backdrop-filter:blur(4px);
+    margin-left:50px;
     z-index:1000;display:flex;align-items:flex-end;justify-content:center;
   }
   @media (min-width:640px){.mp-sheet-overlay{align-items:center}}
