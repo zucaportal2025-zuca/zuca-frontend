@@ -13,9 +13,9 @@ import {
   FiHome, FiCalendar, FiMessageCircle, FiHeart, FiMusic, FiImage, FiBook, FiGrid,
   FiMessageSquare, FiAlertCircle, FiSettings, FiLogOut, FiPhone, FiClock, FiMapPin,
   FiPlay, FiPause, FiMaximize2, FiArrowRight, FiUsers, FiMoreHorizontal, FiCheck, FiUpload, FiDownload, FiShare2, FiCopy, FiTrash, FiEdit2, FiSearch, FiFilter, FiFileText,
-  FiDollarSign, FiClipboard, FiTrash2, FiUser, FiXCircle, FiCheckCircle, FiInfo, FiLink, FiExternalLink, FiGlobe, FiChevronDown, FiChevronUp, FiArrowLeft, FiArrowUp, FiArrowDown, FiArrowRightCircle, FiArrowLeftCircle, FiActivity,
+  FiDollarSign, FiClipboard, FiTrash2, FiUser, FiXCircle, FiCheckCircle, FiInfo, FiLink, FiExternalLink, FiGlobe, FiChevronDown, FiChevronUp, FiArrowLeft, FiArrowUp, FiArrowDown, FiArrowRightCircle, FiArrowLeftCircle,FiGift, FiActivity,
 } from "react-icons/fi";
-import { FaFilePdf, FaHandHoldingHeart, FaHeart, FaGlobe ,FaWhatsapp  } from "react-icons/fa";
+import { FaFilePdf, FaHandHoldingHeart, FaHeart, FaGlobe ,FaWhatsapp, FaBirthdayCake  } from "react-icons/fa";
 import { MdWavingHand } from "react-icons/md";
 import { color } from "framer-motion";
 
@@ -729,6 +729,24 @@ setRefreshing(false);
   if (!user) return null;
 
   const first = user.fullName?.split(" ")[0] || "Member";
+  const birthdayDate = user.birthDate || user.birthday;
+
+const formattedBirthday = birthdayDate
+  ? (() => {
+      const [year, month, day] = String(birthdayDate)
+        .slice(0, 10)
+        .split("-")
+        .map(Number);
+
+      return year && month && day
+        ? new Date(year, month - 1, day).toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          })
+        : "Not set";
+    })()
+  : "Not set";
   const months = (() => {
     if (!user.createdAt) return "New";
     const c = new Date(user.createdAt), n = new Date();
@@ -845,28 +863,50 @@ const nextEventText = nextEvent
               <i className="zd-on" /><b><FiCamera size={12} /></b>
             </div>
             <div className="zd-pinfo">
-              <h2>{user.fullName}</h2>
+             
+              <h2>{user.fullName}</h2 >
               <p>{user.email}</p>
-              <div className="zd-chips">
-  <span>Acc.Type: - {user.role || "Member"}</span>
-  <span>M.NO:- {user.membership_number || "Z#TEMP"}</span>
+            <div className="zd-chips">
+  <ul className="zd-chip-list">
+    {/* Left column (Long items) */}
+    <div className="zd-col-left">
+      <li>
+        <span>
+          Reg.No:-{" "}
+          {admissionNumber ||
+            user.admissionNumber ||
+            (() => {
+              try {
+                return JSON.parse(localStorage.getItem("user") || "{}").admissionNumber;
+              } catch {
+                return "";
+              }
+            })() ||
+            "Not provided"}
+        </span>
+      </li>
+      <li>
+        <span>Phone:- {user.phone && <FiPhone size={11} />} {user.phone}</span>
+      </li>
+    <li>
   <span>
-    Reg.No:-{" "}
-    {admissionNumber ||
-      user.admissionNumber ||
-      (() => {
-        try {
-          return JSON.parse(localStorage.getItem("user") || "{}").admissionNumber;
-        } catch {
-          return "";
-        }
-      })() ||
-      "Not provided"}
+    Birthday:- {birthdayDate && <FiGift size={11} />}{" "}
+    {formattedBirthday}
   </span>
-  <span>Phone:- {user.phone && <FiPhone size={11} />}{user.phone}</span>
-  <span>Jumuia:- {user.homeJumuia?.name || "Not specified"}</span>
+</li>
+    </div>
+
+    {/* Right column (Short items) */}
+    <div className="zd-col-right">
+      <li><span>Acc.Type:- {user.role || "Member"}</span></li>
+      <li><span>M.NO:- {user.membership_number || "Z#TEMP"}</span></li>
+      <li><span>Jumuia:- {user.homeJumuia?.name || "Not specified"}</span></li>
+    </div>
+  </ul>
 </div>
+
             </div>
+            
             <button
               className="zd-pgo"
               onClick={() => navigate("/profile-settings")}
@@ -1479,6 +1519,7 @@ const nextEventText = nextEvent
 />
 
       <style>{`
+    
 .zd{--ink:#0f172a;--mut:#64748b;--ln:#e2e8f0;--bg:#f8fafc;--red:#dc2626;
   min-height:100vh;background:var(--bg);color:var(--ink);padding-bottom:78px;
   font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif}
@@ -1575,6 +1616,7 @@ const nextEventText = nextEvent
   flex-wrap:wrap;                 /* 👈 wrap into rows when space runs out */
   justify-content:flex-end;       /* 👈 keep them anchored right */
 }
+
 
 /* greeting — stays centered */
 .zd-greet{
@@ -1794,8 +1836,9 @@ const nextEventText = nextEvent
   margin:0 0 4px 0;
   line-height:1.2;
   white-space:normal;
-  overflow-wrap:break-word;    /* 👈 break at word boundaries only */
-  word-break:normal;           /* 👈 NOT 'break-word' — that was breaking mid-word */
+  overflow-wrap:break-word;    
+  word-break:normal;   
+      
   hyphens:none;
 }
 .zd-pinfo p{
@@ -2271,6 +2314,8 @@ const nextEventText = nextEvent
   gap:10px;
   flex-shrink:0;
 }
+
+.
 .zd-att-select{
   padding:9px 14px;
   border:1px solid var(--ln);
@@ -2507,6 +2552,36 @@ const nextEventText = nextEvent
 ============================================================ */
 @media (min-width:900px){
   .zd-wrap{padding:0 24px}
+  /* FORCE PROFILE COVER FULL WIDTH */
+.zd-hero {
+  width: calc(100% + 90px) !important;
+  margin-left: -45px !important;
+  border-radius: 0 !important;
+}
+
+.zd-cover {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center !important;
+}
+
+/* DESKTOP — SMOOTHER COVER FADE */
+@media (min-width: 768px) {
+  .zd-shade {
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.32) 0%,
+      rgba(0, 0, 0, 0.12) 32%,
+      rgba(255, 255, 255, 0.04) 48%,
+      rgba(255, 255, 255, 0.18) 60%,
+      rgba(255, 255, 255, 0.42) 72%,
+      rgba(255, 255, 255, 0.72) 84%,
+      rgba(255, 255, 255, 0.94) 94%,
+      #ffffff 100%
+    ) !important;
+  }
+}
 
   .zd-toprow{
     display:grid;
@@ -2658,6 +2733,244 @@ now whenre is the max
 .zd-ad.anim-slide {
   /* 1.1s = noticeably slow; ease-out curve keeps the ending soft */
   animation: zdAdSlideIn 1.1s cubic-bezier(.25,.8,.35,1) both;
+}
+  /* Dashboard body — same white as the fade */
+body,
+.dashboard,
+.zd-page {
+  background: #fff;
+}
+
+/* Cover */
+.zd-hero {
+  position: relative;
+  background: #fff;
+}
+
+/* Natural fade from cover into dashboard body */
+.zd-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.30) 0%,
+    rgba(0, 0, 0, 0.08) 35%,
+    rgba(255, 255, 255, 0.08) 48%,
+    rgba(255, 255, 255, 0.55) 65%,
+    rgba(255, 255, 255, 0.88) 82%,
+    #fff 100%
+  ) !important;
+  pointer-events: none;
+}
+
+/* Profile continues seamlessly into the body */
+.zd-prof {
+  background: transparent !important;
+  border: none;
+  box-shadow: none;
+}/* =========================================
+   ZUCA — TIKTOK INSPIRED PROFILE HEADER
+   ========================================= */
+
+/* Cover */
+.zd-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0;
+  height: 270px;
+}
+
+/* Image remains unchanged */
+.zd-cover {
+  object-fit: cover;
+}
+
+/* Dark top + smooth white fade at bottom */
+.zd-shade {
+  background:
+    linear-gradient(
+      180deg,
+      rgba(0,0,0,.35) 0%,
+      rgba(0,0,0,.08) 38%,
+      rgba(255,255,255,.12) 45%,
+      rgba(255,255,255,.78) 78%,
+      #fffffff8 98%
+    ) !important;
+}
+
+/* Profile wrapper */
+.zd-prof {
+  position: relative;
+  z-index: 3;
+  margin: 0 18px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+/* Profile information */
+.zd-pmain {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 12px 0 15px;
+  gap: 0;
+}
+
+/* Avatar overlaps the cover on the right */
+.zd-pav {
+  position: absolute;
+  top: -112px;
+  right: 5px;
+  width: 116px;
+  height: 116px;
+  border: 5px solid #fff;
+  box-shadow: 0 3px 12px rgba(0,0,0,.16);
+  border-radius: 50%;
+  z-index: 5;
+}
+
+/* Profile name and email */
+.zd-pinfo {
+  width: 100%;
+  flex: 1 1 100%;
+  padding-right: 0px;
+  min-width: 0;
+  
+}
+
+.zd-pinfo h2 {
+  font-size: 25px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #111827;
+  text-transform: uppercase;
+  margin-bottom: 5px;
+}
+
+.zd-pinfo p {
+  color: #777;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+
+/* Member details */
+.zd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  margin-top: 10px;
+}
+
+.zd-chips {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.zd-chip-list {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-auto-flow: dense;
+  column-gap: 28px;
+  row-gap: 10px;
+  padding-left: 18px;
+  margin: 0;
+  list-style-type: disc;
+}
+
+.zd-long {
+  grid-column: 1;
+}
+
+.zd-short {
+  grid-column: 2;
+}
+
+
+
+
+.zd-chips span {
+  font-size: 10px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+/* Profile settings */
+.zd-pgo {
+  margin: 12px 0 0;
+  border-radius: 30px;
+  padding: 9px 15px;
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+}
+/* Tablet and desktop */
+@media (min-width: 768px) {
+  .zd-hero {
+    height: 300px;
+  }
+
+  .zd-prof {
+    margin: 0 28px;
+  }
+
+  .zd-pav {
+    width: 135px;
+    height: 135px;
+    top: -125px;
+    right: 20px;
+  }
+
+  .zd-pinfo h2 {
+    font-size: 29px;
+  }
+
+  .zd-stats {
+    max-width: 500px;
+  }
+}
+
+/* Mobile */
+@media (max-width: 480px) {
+  .zd-hero {
+    height: 245px;
+  }
+
+  .zd-prof {
+    margin: 0 16px;
+  }
+
+  .zd-pav {
+    width: 100px;
+    height: 100px;
+    top: -96px;
+    right: 0;
+  }
+
+  .zd-pinfo {
+    padding-right: 110px;
+  }
+
+  .zd-pinfo h2 {
+    font-size: 21px;
+  }
+
+  .zd-stats b {
+    font-size: 17px;
+  }
+
+  .zd-stats small {
+    font-size: 11px;
+  }
+
+  .zd-stats > * {
+    padding: 7px 8px;
+  }
 }
 
 /* Respect reduced-motion preferences */
