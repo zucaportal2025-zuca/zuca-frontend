@@ -887,7 +887,7 @@ const groupActionProps = {
           onClick={() => setBookletProgram(p)}
         >
           <FiBook size={15} />
-          <span>Download Full Booklet with lyrics</span>
+          <span>Download Full {p.venue?.toLowerCase() || "mass"} Booklet with lyrics</span>
         </button>
       </motion.header>
 
@@ -1756,7 +1756,7 @@ const mainCSS = `
     background:var(--ink);
     color:#fff;
     border:0;
-    border-radius:12px;
+   
     font-size:13.5px;
     font-weight:700;
     letter-spacing:.01em;
@@ -1798,9 +1798,9 @@ const mainCSS = `
   .mp-table-wrap{
     background:var(--card);
     border:1px solid #dbeafe;
-    border-radius:16px;
+
     overflow:hidden;
-    box-shadow:0 8px 26px -18px rgba(15,23,42,.32);
+    box-shadow:0 8px 26px 8px rgba(4, 4, 39, 0.87);
   }
   .mp-table-head{
     display:grid;
