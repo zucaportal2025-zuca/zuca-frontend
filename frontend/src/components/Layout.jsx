@@ -25,7 +25,7 @@ import { io } from "socket.io-client";
 import FloatingInstallButton from "./FloatingInstallButton";
 import { MdWavingHand } from "react-icons/md";
 
-const SIDEBAR_FULL = 260;
+const SIDEBAR_FULL = 230;
 const SIDEBAR_RAIL_DESKTOP = 56;
 const SIDEBAR_RAIL_MOBILE = 40;
 const TABLET_BREAK = 1024;
