@@ -1,229 +1,308 @@
-import React, { useState, useEffect } from 'react';
+
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import BASE_URL from '../../api';
-import { 
-  Calendar, MapPin, Clock, Users, CheckCircle, 
-  ArrowLeft, RefreshCw, ChevronRight, TrendingUp, 
-  Award, Zap, Shield, Bell, Coffee, Sun, Moon, QrCode, Lock,
-  ChevronDown, ChevronUp, FileText
+
+import {
+  Calendar,
+  MapPin,
+  Clock,
+  Users,
+  CheckCircle,
+  ArrowLeft,
+  RefreshCw,
+  ChevronRight,
+  Zap,
+  Lock,
+  QrCode,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  Wifi,
+  Coffee,
+  History,
+  Radio,
+  CloudOff,
+  CloudUpload,
+  CalendarDays
 } from 'lucide-react';
+
 import logo from '../../assets/zuca-logo.png';
-import { FaFileAlt } from 'react-icons/fa';
 import QRScanner from '../../components/member/attendance/QRScanner';
 import CategoryPickerModal from './CategoryPickerModal';
 import CelebrationOverlay from '../../components/CelebrationOverlay';
 
-import { getDeviceId, getDeviceName } from '../../utils/deviceId';
-import { saveOfflineCheckin, getPendingCount, getPendingCheckins, syncOfflineCheckins } from '../../utils/offlineStorage';
+import {
+  getDeviceId,
+  getDeviceName
+} from '../../utils/deviceId';
+
+import {
+  saveOfflineCheckin,
+  getPendingCount,
+  getPendingCheckins,
+  syncOfflineCheckins
+} from '../../utils/offlineStorage';
+import { FaBroadcastTower, FaRadiation, FaSignal } from 'react-icons/fa';
 
 export default function MemberAttendance() {
   const navigate = useNavigate();
+
+  const [cover, setCover] = useState(() => {
+    try {
+      const user = JSON.parse(localStorage.getItem("user") || "null");
+      const image = user?.coverImage;
+      return image
+        ? (image.startsWith("http") ? image : `${BASE_URL}/${image}`)
+        : null;
+    } catch {
+      return null;
+    }
+  });
+
+
+
   const [activeSheets, setActiveSheets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [checkingIn, setCheckingIn] = useState(null);
-  const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
+
+  const [toast, setToast] = useState({
+    show: false,
+    message: '',
+    type: 'success'
+  });
+
   const [greeting, setGreeting] = useState('');
-  const user = JSON.parse(localStorage.getItem('user')) || {};
- 
+  const [user, setUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('user')) || {};
+    } catch {
+      return {};
+    }
+  });
+
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
-  const [showCelebration, setShowCelebration] = useState(false);
 
-  const [expandedDescriptions, setExpandedDescriptions] = useState({}); 
-  
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [expandedDescriptions, setExpandedDescriptions] = useState({});
+
+  const [showQRScanner, setShowQRScanner] = useState(false);
+  const [showPicker, setShowPicker] = useState(false);
+  const [pickerSheet, setPickerSheet] = useState(null);
+
   const getHeaders = () => {
     const token = localStorage.getItem('token');
     return { Authorization: `Bearer ${token}` };
   };
-  
+
   const showToast = (message, type = 'success') => {
     setToast({ show: true, message, type });
-    setTimeout(() => setToast({ show: false, message: '', type: 'success' }), 3000);
-  };
 
-  const [showQRScanner, setShowQRScanner] = useState(false);
-const [showPicker, setShowPicker] = useState(false);
-const [pickerSheet, setPickerSheet] = useState(null);
+    setTimeout(() => {
+      setToast({
+        show: false,
+        message: '',
+        type: 'success'
+      });
+    }, 3500);
+  };
 
   const toggleDescription = (sheetId) => {
-  setExpandedDescriptions(prev => ({
-    ...prev,
-    [sheetId]: !prev[sheetId]
-  }));
-};
-  const checkWiFiNetwork = async (sheet) => {
-    if (!sheet.enableWifiCheckin) return true;
-    
-    const userNetwork = prompt(
-      `🔐 Wi-Fi Verification Required\n\n` +
-      `This meeting requires connection to:\n` +
-      `📡 "${sheet.wifiSSID}"\n\n` +
-      `Please enter the EXACT Wi-Fi network name you are connected to:`
-    );
-    
-    if (userNetwork && userNetwork.trim() === sheet.wifiSSID) {
-      return true;
-    } else if (userNetwork) {
-      showToast(`❌ Wrong Wi-Fi Network!\nYou need to connect to "${sheet.wifiSSID}"`, 'error');
-      return false;
-    }
-    return false;
+    setExpandedDescriptions(prev => ({
+      ...prev,
+      [sheetId]: !prev[sheetId]
+    }));
   };
-  
-  const fetchActiveSheets = async () => {
+
+  const fetchActiveSheets = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await axios.get(`${BASE_URL}/api/attendance/active`, {
-        headers: getHeaders()
-      });
+
+      const response = await axios.get(
+        `${BASE_URL}/api/attendance/active`,
+        { headers: getHeaders() }
+      );
+
       setActiveSheets(response.data.sheets || []);
     } catch (error) {
       console.error('Error fetching active sheets:', error);
-      showToast('Failed to load meetings', 'error');
+      showToast('Failed to load active meetings. Please try again.', 'error');
     } finally {
       setLoading(false);
     }
-  };
-  
- const handleCheckin = async (sheetId, categoryValue = null) => {
+  }, []);
+
+  const handleCheckin = async (sheetId, categoryValue = null) => {
     const sheet = activeSheets.find(s => s.id === sheetId);
     if (!sheet) return;
 
-    // ✅ If the sheet has a category and no value was passed, open the picker
-   if (
-  categoryValue === null &&
-  sheet.categoryName &&
-  Array.isArray(sheet.categoryOptions) &&
-  sheet.categoryOptions.length > 0 &&
-  sheet.categoryRequired === true   // ✅ only when required
-) {
-  setPickerSheet(sheet);
-  setShowPicker(true);
-  return;
-}
+    if (
+      categoryValue === null &&
+      sheet.categoryName &&
+      Array.isArray(sheet.categoryOptions) &&
+      sheet.categoryOptions.length > 0 &&
+      sheet.categoryRequired === true
+    ) {
+      setPickerSheet(sheet);
+      setShowPicker(true);
+      return;
+    }
 
     setCheckingIn(sheetId);
-    
+
     if (!isOnline) {
       try {
         const pending = await getPendingCheckins();
         const alreadyPending = pending.some(p => p.sheetId === sheetId);
-        
+
         if (alreadyPending) {
-          showToast('⚠️ You already have a pending check-in for this meeting. Will sync when online.', 'info');
+          showToast(
+            'You already have a pending check-in for this meeting.',
+            'info'
+          );
           setCheckingIn(null);
           return;
         }
-        
-        const saved = await saveOfflineCheckin(sheetId, getDeviceId(), getDeviceName());
+
+        const saved = await saveOfflineCheckin(
+          sheetId,
+          getDeviceId(),
+          getDeviceName()
+        );
+
         if (saved) {
           const newCount = await getPendingCount();
           setPendingCount(newCount);
-          showToast('📱 Offline check-in saved! Will sync when online.', 'info');
+
+          showToast(
+            'Offline check-in saved. It will sync when you are online.',
+            'info'
+          );
         } else {
-          showToast('❌ Failed to save offline check-in', 'error');
+          showToast('Failed to save offline check-in.', 'error');
         }
       } catch (error) {
         console.error('Offline check-in error:', error);
-        showToast('❌ Failed to save offline check-in', 'error');
+        showToast('Failed to save offline check-in.', 'error');
       } finally {
         setCheckingIn(null);
       }
+
       return;
     }
-    
+
     try {
-     const payload = {
-  sheetId,
-  deviceId: getDeviceId(),
-  deviceName: getDeviceName()
-};
+      const payload = {
+        sheetId,
+        deviceId: getDeviceId(),
+        deviceName: getDeviceName()
+      };
 
-if (categoryValue) {
-  payload.categoryValue = categoryValue;
-}
+      if (categoryValue) {
+        payload.categoryValue = categoryValue;
+      }
 
-await axios.post(`${BASE_URL}/api/attendance/self-checkin`, payload, {
-  headers: getHeaders()
-});
-      
+      await axios.post(
+        `${BASE_URL}/api/attendance/self-checkin`,
+        payload,
+        { headers: getHeaders() }
+      );
+
       setShowCelebration(true);
-      
+
       if (navigator.vibrate) {
         navigator.vibrate([200, 100, 200]);
       }
-      
+
       setTimeout(() => {
         setShowCelebration(false);
       }, 3500);
-      
-      showToast('✅ Checked in successfully!', 'success');
+
+      showToast('Checked in successfully!', 'success');
       fetchActiveSheets();
-      
+
     } catch (error) {
       const errorMsg = error.response?.data;
       const status = error.response?.status;
-      
+
       if (errorMsg?.error === 'Invalid Wi-Fi network for this meeting') {
-        showToast(`❌ Wrong Wi-Fi Network!\n\nPlease connect to: "${sheet.wifiSSID}"`, 'error');
-      } 
-      else if (errorMsg?.error === 'ALREADY_CHECKED_IN') {
-        showToast(`⚠️ Already checked in for "${sheet.title}"`, 'error');
-      } 
-      else if (errorMsg?.error === 'DEVICE_ALREADY_USED') {
-        showToast(`⚠️ This device has already been used to check someone into this meeting.`, 'error');
-      }
-      else if (status === 403) {
-        showToast(`🔒 Self check-in is not enabled for this meeting.`, 'error');
-      }
-      else if (status === 404) {
-        showToast(`📋 This attendance sheet may have been closed.`, 'error');
-      }
-      else {
-        showToast(`❌ Check-in failed\n\n${errorMsg?.message || 'Please try again.'}`, 'error');
+        showToast(
+          `Wrong Wi-Fi network. Please connect to "${sheet.wifiSSID}"`,
+          'error'
+        );
+      } else if (errorMsg?.error === 'ALREADY_CHECKED_IN') {
+        showToast(`Already checked in for "${sheet.title}"`, 'error');
+      } else if (errorMsg?.error === 'DEVICE_ALREADY_USED') {
+        showToast(
+          'This device has already been used to check someone into this meeting.',
+          'error'
+        );
+      } else if (status === 403) {
+        showToast(
+          'Self check-in is not enabled for this meeting.',
+          'error'
+        );
+      } else if (status === 404) {
+        showToast(
+          'This attendance sheet may have been closed.',
+          'error'
+        );
+      } else {
+        showToast(
+          errorMsg?.message || 'Check-in failed. Please try again.',
+          'error'
+        );
       }
     } finally {
       setCheckingIn(null);
     }
   };
-  
+
+
+
+
+
   const handleWifiCheckin = async (sheetId, wifiSSID) => {
     const sheet = activeSheets.find(s => s.id === sheetId);
     if (!sheet) return;
-    
+
     const confirmed = window.confirm(
-      `📡 Wi-Fi Check-in\n\n` +
-      `Make sure you are connected to:\n` +
-      `"${wifiSSID}"\n\n` +
-      `Click OK to check in using this network.`
+      `Wi-Fi Check-in\n\nMake sure you are connected to:\n"${wifiSSID}"\n\nClick OK to continue.`
     );
-    
+
     if (!confirmed) return;
-    
+
     setCheckingIn(sheetId);
+
     try {
-      await axios.post(`${BASE_URL}/api/attendance/wifi-checkin`, {
-        sheetId,
-        ssid: wifiSSID,
-        deviceId: getDeviceId(),
-        deviceName: getDeviceName()
-      }, {
-        headers: getHeaders()
-      });
-      showToast('✅ Wi-Fi check-in successful!', 'success');
+      await axios.post(
+        `${BASE_URL}/api/attendance/wifi-checkin`,
+        {
+          sheetId,
+          ssid: wifiSSID,
+          deviceId: getDeviceId(),
+          deviceName: getDeviceName()
+        },
+        { headers: getHeaders() }
+      );
+
+      showToast('Wi-Fi check-in successful!', 'success');
       fetchActiveSheets();
+
     } catch (error) {
       const errorMsg = error.response?.data;
+
       if (errorMsg?.error === 'Invalid Wi-Fi network for this meeting') {
-        showToast(`❌ Wrong Wi-Fi network. Please connect to "${wifiSSID}"`, 'error');
+        showToast(`Wrong Wi-Fi network. Connect to "${wifiSSID}"`, 'error');
       } else if (errorMsg?.error === 'ALREADY_CHECKED_IN') {
-        showToast('You have already checked in for this meeting', 'error');
+        showToast('You have already checked in for this meeting.', 'error');
       } else if (errorMsg?.error === 'DEVICE_ALREADY_USED') {
-        showToast('This device has already been used to check someone in', 'error');
+        showToast('This device has already been used to check someone in.', 'error');
       } else {
-        showToast(errorMsg?.message || 'Wi-Fi check-in failed', 'error');
+        showToast(errorMsg?.message || 'Wi-Fi check-in failed.', 'error');
       }
     } finally {
       setCheckingIn(null);
@@ -231,1593 +310,1863 @@ await axios.post(`${BASE_URL}/api/attendance/self-checkin`, payload, {
   };
 
   useEffect(() => {
+    const hour = new Date().getHours();
+
+    if (hour < 12) setGreeting('Good morning');
+    else if (hour < 17) setGreeting('Good afternoon');
+    else setGreeting('Good evening');
+
+    fetchActiveSheets();
+  }, [fetchActiveSheets]);
+
+  useEffect(() => {
     if (!isOnline) return;
-    
+
     const checkPending = async () => {
-      const count = await getPendingCount();
-      if (count !== pendingCount) {
+      try {
+        const count = await getPendingCount();
         setPendingCount(count);
+      } catch (error) {
+        console.error('Pending check-ins error:', error);
       }
     };
-    
-    const interval = setInterval(checkPending, 3000);
+
+    const interval = setInterval(checkPending, 5000);
+
     return () => clearInterval(interval);
-  }, [isOnline, pendingCount]);
+  }, [isOnline]);
 
   useEffect(() => {
     const registerBackgroundSync = async () => {
       if ('serviceWorker' in navigator && 'SyncManager' in window) {
-        const registration = await navigator.serviceWorker.ready;
         try {
+          const registration = await navigator.serviceWorker.ready;
           await registration.sync.register('sync-checkins');
-          console.log('✅ Background sync registered');
-        } catch (err) {
-          console.error('Background sync registration failed:', err);
+        } catch (error) {
+          console.error('Background sync registration failed:', error);
         }
-      } else {
-        console.log('Background sync not supported');
       }
     };
-    
+
     registerBackgroundSync();
   }, []);
 
   useEffect(() => {
-    let syncInterval;
-    
     const backgroundSync = async () => {
-      if (navigator.onLine) {
+      if (!navigator.onLine) return;
+
+      try {
         const pending = await getPendingCount();
+
         if (pending > 0) {
-          console.log(`🔄 Background sync: ${pending} pending check-ins`);
           setSyncing(true);
+
           const result = await syncOfflineCheckins();
+
           if (result.synced > 0) {
-            showToast(`✅ ${result.synced} offline check-in(s) synced!`, 'success');
+            showToast(
+              `${result.synced} offline check-in(s) synced successfully!`,
+              'success'
+            );
+
             fetchActiveSheets();
           }
-          const newCount = await getPendingCount();
-          setPendingCount(newCount);
-          setSyncing(false);
+
+          setPendingCount(await getPendingCount());
         }
+      } catch (error) {
+        console.error('Background sync error:', error);
+      } finally {
+        setSyncing(false);
       }
     };
-    
-    syncInterval = setInterval(backgroundSync, 30000);
-    
-    return () => clearInterval(syncInterval);
-  }, []);
+
+    const interval = setInterval(backgroundSync, 30000);
+
+    return () => clearInterval(interval);
+  }, [fetchActiveSheets]);
 
   useEffect(() => {
     const handleOnline = async () => {
-      console.log('🟢 Back online!');
       setIsOnline(true);
       setSyncing(true);
-      
-      const result = await syncOfflineCheckins();
-      
-      if (result.synced > 0) {
-        showToast(`✅ ${result.synced} offline check-in(s) synced!`, 'success');
-        fetchActiveSheets();
+
+      try {
+        const result = await syncOfflineCheckins();
+
+        if (result.synced > 0) {
+          showToast(
+            `${result.synced} offline check-in(s) synced successfully!`,
+            'success'
+          );
+
+          fetchActiveSheets();
+        }
+
+        setPendingCount(await getPendingCount());
+      } catch (error) {
+        console.error('Online sync error:', error);
+      } finally {
+        setSyncing(false);
       }
-      
-      const newCount = await getPendingCount();
-      setPendingCount(newCount);
-      
-      setSyncing(false);
     };
-    
-    const handleOffline = () => {
-      console.log('🔴 Offline mode');
+
+    const handleOffline = async () => {
       setIsOnline(false);
-      showToast('📱 You are offline. Check-ins will be saved and synced when online.', 'info');
-      
-      const loadCount = async () => {
-        const count = await getPendingCount();
-        setPendingCount(count);
-      };
-      loadCount();
+
+      showToast(
+        'You are offline. Check-ins will be saved and synced when online.',
+        'info'
+      );
+
+      try {
+        setPendingCount(await getPendingCount());
+      } catch (error) {
+        console.error(error);
+      }
     };
-    
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    
-    const loadPendingCount = async () => {
-      const count = await getPendingCount();
-      setPendingCount(count);
-    };
-    loadPendingCount();
-    
+
+    getPendingCount()
+      .then(setPendingCount)
+      .catch(console.error);
+
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
-  
-  useEffect(() => {
-    fetchActiveSheets();
-    
-    const hour = new Date().getHours();
-    if (hour < 12) setGreeting("Good Morning ");
-    else if (hour < 17) setGreeting("Good Afternoon 🌤️");
-    else setGreeting("Good Evening 🌙");
-  }, []);
-  
-  const totalCheckedIn = activeSheets.reduce((sum, sheet) => sum + (sheet._count?.entries || 0), 0);
+  }, [fetchActiveSheets]);
+
   const totalMeetings = activeSheets.length;
-  
-  // Skeleton Loader
+  const totalCheckedIn = activeSheets.reduce(
+    (sum, sheet) => sum + (sheet._count?.entries || 0),
+    0
+  );
+
+  const memberName =
+    user.fullName?.split(' ')[0] ||
+    user.firstName ||
+    user.name ||
+    'Member';
+
+  const formatDate = (date) => {
+    if (!date) return 'Date unavailable';
+
+    const parsed = new Date(date);
+
+    if (Number.isNaN(parsed.getTime())) return 'Date unavailable';
+
+    return parsed.toLocaleDateString('en-KE', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    });
+  };
+
   if (loading) {
     return (
-      <div className="member-attendance">
-        <div className="skeleton-wrapper">
-          {/* Hero Header Skeleton */}
-          <div className="hero-header skeleton">
-            <div className="hero-bg-pattern"></div>
-            <div className="skeleton-header-content">
-              <div className="skeleton-back-btn"></div>
-              <div className="hero-content">
-                <div className="skeleton-greeting"></div>
-                <div className="skeleton-title"></div>
-                <div className="skeleton-subtitle"></div>
-              </div>
-              <div className="skeleton-refresh-btn"></div>
+      <div className="member-attendance-new">
+        <div className="attendance-loading">
+          <div className="loading-brand">
+            <img src={logo} alt="ZUCA" />
+          </div>
+          <div className="loading-line loading-title" />
+          <div className="loading-line loading-subtitle" />
+
+          <div className="loading-card">
+            <div className="loading-line" />
+            <div className="loading-line short" />
+            <div className="loading-grid">
+              <div />
+              <div />
+              <div />
             </div>
+            <div className="loading-line button-line" />
           </div>
 
-          {/* Stats Skeleton */}
-          <div className="stats-overview">
-            {[1, 2, 3].map((item) => (
-              <div key={item} className="stat-card-overview skeleton">
-                <div className="stat-icon-skeleton"></div>
-                <div className="stat-info-skeleton">
-                  <div className="skeleton-line value"></div>
-                  <div className="skeleton-line label"></div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Meeting Cards Skeleton */}
-          <div className="meetings-list">
-            {[1, 2].map((item) => (
-              <div key={item} className="meeting-card-premium skeleton-card">
-                <div className="skeleton-card-header">
-                  <div className="skeleton-badge-group">
-                    <div className="skeleton-badge"></div>
-                    <div className="skeleton-badge"></div>
-                  </div>
-                  <div className="skeleton-time"></div>
-                </div>
-                <div className="skeleton-title-line"></div>
-                <div className="skeleton-details">
-                  <div className="skeleton-detail"></div>
-                  <div className="skeleton-detail"></div>
-                  <div className="skeleton-detail"></div>
-                </div>
-                <div className="skeleton-progress">
-                  <div className="skeleton-progress-bar"></div>
-                </div>
-                <div className="skeleton-actions">
-                  <div className="skeleton-btn"></div>
-                  <div className="skeleton-btn primary"></div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* History Skeleton */}
-          <div className="history-section-premium skeleton-history">
-            <div className="skeleton-history-content">
-              <div className="skeleton-history-icon"></div>
-              <div className="skeleton-history-text">
-                <div className="skeleton-line"></div>
-                <div className="skeleton-line short"></div>
-              </div>
-              <div className="skeleton-history-btn"></div>
+          <div className="loading-card">
+            <div className="loading-line" />
+            <div className="loading-line short" />
+            <div className="loading-grid">
+              <div />
+              <div />
+              <div />
             </div>
+            <div className="loading-line button-line" />
           </div>
         </div>
 
-        <style>{`
-          .skeleton-wrapper {
-            min-height: 100vh;
-            background: linear-gradient(135deg, #f5f7fa 0%, #e9edf2 100%);
-          }
-
-          /* Skeleton base */
-          .skeleton {
-            position: relative;
-            overflow: hidden;
-            background: #e2e8f0 !important;
-          }
-
-          .skeleton::after {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: linear-gradient(
-              90deg,
-              transparent 0%,
-              rgba(255, 255, 255, 0.6) 50%,
-              transparent 100%
-            );
-            animation: shimmer 1.5s ease-in-out infinite;
-          }
-
-          @keyframes shimmer {
-            0% { transform: translateX(-100%); }
-            100% { transform: translateX(100%); }
-          }
-
-          /* Header Skeleton */
-          .skeleton-header-content {
-            padding: 30px 24px 40px;
-            position: relative;
-          }
-
-          .skeleton-back-btn {
-            width: 80px;
-            height: 36px;
-            background: #475569 !important;
-            border-radius: 40px;
-            margin-bottom: 20px;
-          }
-
-          .skeleton-greeting {
-            width: 140px;
-            height: 28px;
-            background: #475569 !important;
-            border-radius: 40px;
-            margin: 0 auto 16px;
-          }
-
-          .skeleton-title {
-            width: 240px;
-            height: 44px;
-            background: #475569 !important;
-            border-radius: 8px;
-            margin: 0 auto 12px;
-          }
-
-          .skeleton-subtitle {
-            width: 280px;
-            height: 20px;
-            background: #475569 !important;
-            border-radius: 4px;
-            margin: 0 auto;
-          }
-
-          .skeleton-refresh-btn {
-            width: 40px;
-            height: 40px;
-            background: #475569 !important;
-            border-radius: 40px;
-            position: absolute;
-            top: 30px;
-            right: 24px;
-          }
-
-          /* Stats Skeleton */
-          .stat-card-overview.skeleton {
-            flex: 1;
-            background: #f1f5f9 !important;
-            border-radius: 20px;
-            padding: 16px 20px;
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            min-height: 70px;
-            border: 1px solid #e2e8f0;
-          }
-
-          .stat-icon-skeleton {
-            width: 48px;
-            height: 48px;
-            background: #cbd5e1 !important;
-            border-radius: 16px;
-            flex-shrink: 0;
-          }
-
-          .stat-info-skeleton {
-            flex: 1;
-          }
-
-          .skeleton-line {
-            background: #cbd5e1 !important;
-            border-radius: 4px;
-            height: 14px;
-          }
-
-          .skeleton-line.value {
-            width: 40px;
-            height: 28px;
-            margin-bottom: 4px;
-            background: #94a3b8 !important;
-          }
-
-          .skeleton-line.label {
-            width: 60px;
-            height: 12px;
-          }
-
-          /* Meeting Cards Skeleton */
-          .skeleton-card {
-            background: white !important;
-            border-radius: 28px;
-            padding: 24px;
-            border: 1px solid #e2e8f0;
-            min-height: 280px;
-          }
-
-          .skeleton-card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 16px;
-          }
-
-          .skeleton-badge-group {
-            display: flex;
-            gap: 8px;
-          }
-
-          .skeleton-badge {
-            width: 80px;
-            height: 28px;
-            background: #cbd5e1 !important;
-            border-radius: 30px;
-          }
-
-          .skeleton-time {
-            width: 80px;
-            height: 28px;
-            background: #cbd5e1 !important;
-            border-radius: 30px;
-          }
-
-          .skeleton-title-line {
-            width: 200px;
-            height: 28px;
-            background: #cbd5e1 !important;
-            border-radius: 4px;
-            margin-bottom: 20px;
-          }
-
-          .skeleton-details {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 16px;
-            margin-bottom: 20px;
-          }
-
-          .skeleton-detail {
-            height: 60px;
-            background: #f1f5f9 !important;
-            border-radius: 16px;
-          }
-
-          .skeleton-progress {
-            margin-bottom: 20px;
-          }
-
-          .skeleton-progress-bar {
-            height: 8px;
-            background: #e2e8f0 !important;
-            border-radius: 10px;
-            width: 100%;
-          }
-
-          .skeleton-actions {
-            display: flex;
-            gap: 12px;
-          }
-
-          .skeleton-btn {
-            flex: 1;
-            height: 52px;
-            background: #e2e8f0 !important;
-            border-radius: 20px;
-          }
-
-          .skeleton-btn.primary {
-            background: #cbd5e1 !important;
-          }
-
-          /* History Skeleton */
-          .skeleton-history {
-            margin: 24px 24px 40px;
-            padding: 24px;
-            background: white !important;
-            border-radius: 24px;
-            border: 1px solid #e2e8f0;
-          }
-
-          .skeleton-history-content {
-            display: flex;
-            align-items: center;
-            gap: 20px;
-            flex-wrap: wrap;
-          }
-
-          .skeleton-history-icon {
-            width: 56px;
-            height: 56px;
-            background: #cbd5e1 !important;
-            border-radius: 20px;
-            flex-shrink: 0;
-          }
-
-          .skeleton-history-text {
-            flex: 1;
-          }
-
-          .skeleton-history-text .skeleton-line {
-            height: 16px;
-            margin-bottom: 6px;
-            width: 160px;
-          }
-
-          .skeleton-history-text .skeleton-line.short {
-            width: 200px;
-            height: 14px;
-            margin-bottom: 0;
-          }
-
-          .skeleton-history-btn {
-            width: 140px;
-            height: 44px;
-            background: #cbd5e1 !important;
-            border-radius: 40px;
-          }
-
-          /* Hero header skeleton */
-          .hero-header.skeleton {
-            background: #1e293b !important;
-          }
-
-          .hero-header.skeleton .skeleton-back-btn,
-          .hero-header.skeleton .skeleton-greeting,
-          .hero-header.skeleton .skeleton-title,
-          .hero-header.skeleton .skeleton-subtitle,
-          .hero-header.skeleton .skeleton-refresh-btn {
-            background: #475569 !important;
-          }
-
-          .hero-header.skeleton .skeleton-back-btn::after,
-          .hero-header.skeleton .skeleton-greeting::after,
-          .hero-header.skeleton .skeleton-title::after,
-          .hero-header.skeleton .skeleton-subtitle::after,
-          .hero-header.skeleton .skeleton-refresh-btn::after {
-            display: none;
-          }
-
-          @media (max-width: 640px) {
-            .skeleton-title {
-              width: 180px;
-              height: 36px;
-            }
-
-            .skeleton-subtitle {
-              width: 220px;
-            }
-
-            .skeleton-stats {
-              flex-direction: column;
-              padding: 0 16px;
-            }
-
-            .skeleton-list {
-              padding: 16px;
-            }
-
-            .skeleton-details {
-              grid-template-columns: 1fr;
-            }
-
-            .skeleton-history-content {
-              flex-direction: column;
-              text-align: center;
-            }
-
-            .skeleton-history-text .skeleton-line {
-              margin: 0 auto 6px;
-            }
-          }
-        `}</style>
+        <style>{styles}</style>
       </div>
     );
   }
-  
+
   return (
-    <div className="member-attendance">
-      <CelebrationOverlay 
-        show={showCelebration} 
-        onComplete={() => setShowCelebration(false)} 
+    <div className="member-attendance-new">
+
+      <CelebrationOverlay
+        show={showCelebration}
+        onComplete={() => setShowCelebration(false)}
       />
 
       {toast.show && (
-        <div className={`toast-notification ${toast.type}`}>
-          {toast.message}
+        <div className={`attendance-toast ${toast.type}`}>
+          <span className="toast-indicator" />
+          <span>{toast.message}</span>
         </div>
       )}
-      
-      {/* Hero Header */}
-      <div className="hero-header">
-        <div className="hero-bg-pattern"></div>
-        <button className="back-btn-hero" onClick={() => navigate('/dashboard')}>
-          <ArrowLeft size={18} /> Back
-        </button>
-        <div className="hero-content">
-          <div className="hero-greeting">
-            <span className="greeting-emoji">👋</span>
-            <span 
-              className="greeting-text">
-  {greeting} {user.fullName?.split(' ')[0] || user.firstName || user.name || 'Member'}:  EMAIL {user.email}: NUMBER {user.phone}
-</span>
-          
-          </div>
-          <h1 className="hero-title">Active <span className="hero-highlight"></span></h1>
-          <p className="hero-subtitle">Check in to today's zuca meetings and check your attendance</p>
-        </div>
-        <button className="refresh-btn-hero" onClick={fetchActiveSheets}>
-          <RefreshCw size={18} />
-        </button>
-      </div>
+        {/* SUMMARY */}
 
-      {/* Offline Banner */}
-      {(!isOnline || pendingCount > 0) && (
-        <div className={`offline-banner ${!isOnline ? 'offline' : 'pending'}`}>
-          <div className="banner-content">
-            {!isOnline ? (
-              <>
-                <span className="banner-icon">📡</span>
-                <span>You are offline</span>
-                {pendingCount > 0 && <span className="pending-badge">{pendingCount} pending</span>}
-                <span className="banner-text">Check-ins will sync when online</span>
-              </>
-            ) : pendingCount > 0 && (
-              <>
-                <span className="banner-icon">🔄</span>
-                <span>Syncing {pendingCount} offline check-in(s)...</span>
-                {syncing && <div className="sync-spinner-small"></div>}
-              </>
+      {/* PAGE HEADER */}
+      <header className="attendance-header">
+        {cover && (
+          <img
+            className="attendance-cover"
+            src={cover}
+            alt="Dashboard cover"
+          />
+        )}
+
+        <div className="attendance-cover-shade" />
+
+        <div className="attendance-header-inner">
+
+          <div className="header-top-row">
+            <button
+              className="attendance-back"
+              onClick={() => navigate('/dashboard')}
+            >
+              <ArrowLeft size={17} />
+              <span>Dashboard</span>
+            </button>
+
+            <button
+              className="attendance-refresh"
+              onClick={fetchActiveSheets}
+              disabled={loading}
+              title="Refresh meetings"
+            >
+              <RefreshCw size={17} />
+            </button>
+          </div>
+
+          <div className="header-main">
+            <div className="header-eyebrow">
+              <CalendarDays size={15} />
+              MEMBER ATTENDANCE
+            </div>
+
+            <h1>Attendance</h1>
+
+            <p>
+              {greeting}, {memberName.toLowerCase()}. Here are the meetings
+              currently active and available for check-in.
+            </p>
+          </div>
+
+          <div className="header-bottom">
+            <div className="header-member">
+              <div className="member-avatar">
+                {memberName.charAt(0).toUpperCase()}
+              </div>
+
+              <div>
+                <span className="member-label">YOU ARESIGNED IN AS</span>
+                <strong>{user.fullName || memberName}</strong>
+              </div>
+            </div>
+
+            <div className="header-meeting-count">
+              <span><Radio color="white" size = {18} /> {totalMeetings}</span>
+              <small>Active {totalMeetings === 1 ? 'meeting' : 'meetings'}</small>
+            </div>
+          </div>
+
+        </div>
+      </header>
+
+      <main className="attendance-main">
+
+        {/* CONNECTION STATUS */}
+        {(!isOnline || pendingCount > 0) && (
+          <div className={`connection-banner ${isOnline ? 'connected' : 'disconnected'}`}>
+            <div className="connection-icon">
+              {isOnline ? <CloudUpload size={19} /> : <CloudOff size={19} />}
+            </div>
+
+            <div className="connection-copy">
+              <strong>
+                {!isOnline
+                  ? 'You are currently offline'
+                  : syncing
+                    ? 'Synchronising check-ins'
+                    : 'Pending check-ins'}
+              </strong>
+
+              <span>
+                {!isOnline
+                  ? 'Your check-ins will be saved and synced when connected.'
+                  : `${pendingCount} check-in(s) waiting to sync.`}
+              </span>
+            </div>
+
+            {pendingCount > 0 && (
+              <span className="connection-count">{pendingCount}</span>
+            )}
+
+            {syncing && (
+              <RefreshCw className="connection-spinner" size={17} />
             )}
           </div>
-        </div>
-      )}
-      
-      {/* Stats Overview */}
-      {activeSheets.length > 0 && (
-        <div className="stats-overview">
-          <div className="stat-card-overview">
-            <div className="stat-icon-overview meetings">
-              <Calendar size={20} />
-            </div>
-            <div className="stat-info-overview">
-              <span className="stat-value-overview">{totalMeetings}</span>
-              <span className="stat-label-overview">Active Meetings</span>
-            </div>
-        
-          </div>
-        </div>
-      )}
-      
-      {/* Meetings List */}
-      {activeSheets.length === 0 ? (
-        <div className="empty-state-premium">
-          <div className="empty-state-icon"><FaFileAlt/></div>
-          <h3>No Active Meetings</h3>
-          <p>There are no active attendance sheets at the moment.</p>
-          <div className="empty-state-decoration">
-            <Coffee size={24} />
-            <span>Check back later</span>
-          </div>
-        </div>
-      ) : (
-        <div className="meetings-list">
-          {activeSheets.map((sheet, index) => (
-            <div key={sheet.id} className="meeting-card-premium" style={{ animationDelay: `${index * 0.1}s` }}>
-              <div className="card-glow"></div>
-              
-              <div className="card-header-premium">
-                <div className="badge-group">
-                  {sheet.isActive ? (
-                    <span className="live-badge-premium">
-                      <Zap size={12} /> LIVE NOW
-                    </span>
-                  ) : (
-                    <span className="closed-badge-premium">
-                      <Lock size={12} /> CLOSED
-                    </span>
-                  )}
-                  {sheet.enableQrCheckin && (
-                    <span className="qr-badge-premium">
-                      <QrCode size={12} /> QR Available
-                    </span>
-                  )}
-                </div>
-                <div className="time-badge">
-                  <Clock size={14} />
-                  <span>{sheet.eventTime || '4:30 PM'}</span>
-                </div>
-              </div>
-              
-             <h3 className="meeting-title-premium">{sheet.title}</h3>
+        )}
 
-{/* DESCRIPTION */}
-{sheet.description && (
-  <div className="meeting-description-premium">
-    <div className="description-icon">
-      <FileText size={16} />
-    </div>
-    <div className="description-content">
-      <p className={`description-text-premium ${!expandedDescriptions[sheet.id] && sheet.description.length > 150 ? 'truncated' : ''}`}>
-        {expandedDescriptions[sheet.id] 
-          ? sheet.description 
-          : (sheet.description.length > 150 ? sheet.description.substring(0, 150) + '...' : sheet.description)
-        }
-      </p>
-      {sheet.description.length > 150 && (
-        <button 
-          className="description-expand-btn"
-          onClick={() => toggleDescription(sheet.id)}
-        >
-          {expandedDescriptions[sheet.id] ? (
-            <>
-              <ChevronUp size={16} />
-              Show less
-            </>
+
+        {/* MEETINGS */}
+        <section className="meetings-section">
+
+          <div className="meetings-section-heading">
+            <div>
+              <span className="section-kicker">AVAILABLE NOW</span>
+              <h2>Attendance meetings</h2>
+              <p>Select a meeting to record your attendance.</p>
+            </div>
+
+            <span className="meetings-total">
+              {totalMeetings}
+            </span>
+          </div>
+
+          {activeSheets.length === 0 ? (
+            <div className="attendance-empty">
+              <div className="empty-icon">
+                <CalendarDays size={30} />
+              </div>
+
+              <h3>No active meetings</h3>
+
+              <p>
+                There are currently no active attendance sheets.
+                Please check again later.
+              </p>
+
+              <button
+                className="empty-refresh"
+                onClick={fetchActiveSheets}
+              >
+                <RefreshCw size={16} />
+                Refresh meetings
+              </button>
+            </div>
           ) : (
-            <>
-              <ChevronDown size={16} />
-              Read more
-            </>
-          )}
-        </button>
-      )}
-    </div>
-  </div>
-)}
+            <div className="meetings-list-new">
+              {activeSheets.map((sheet, index) => {
+                const attendanceCount = sheet._count?.entries || 0;
 
-<div className="details-grid-premium">
-                <div className="detail-card-premium">
-                  <Calendar size={18} />
-                  <div>
-                    <span className="detail-label">Date</span>
-                    <span className="detail-value">
-                      {new Date(sheet.eventDate).toLocaleDateString('en-US', { 
-                        weekday: 'short', 
-                        month: 'short', 
-                        day: 'numeric' 
-                      })}
-                    </span>
-                  </div>
-                </div>
-                <div className="detail-card-premium">
-                  <MapPin size={18} />
-                  <div>
-                    <span className="detail-label">Location</span>
-                    <span className="detail-value">{sheet.location || 'ZUCA'}</span>
-                  </div>
-                </div>
-                <div className="detail-card-premium">
-                  <Users size={18} />
-                  <div>
-                    <span className="detail-label">Attendance</span>
-                    <span className="detail-value">{sheet._count?.entries || 0} checked in</span>
-                  </div>
-                </div>
-                {sheet.enableWifiCheckin && sheet.wifiSSID && (
-                  <div className="detail-card-premium wifi-highlight">
-                    <QrCode size={18} />
-                    <div>
-                      <span className="detail-label">QR Code Check-in</span>
-                      <span className="detail-value">Scan QR Code to Check-in</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-              
-              {sheet.totalMembers && (
-                <div className="progress-section">
-                  <div className="progress-header">
-                    <span>Check-in Progress</span>
-                    <span className="progress-percent">
-                      {Math.round(((sheet._count?.entries || 0) / sheet.totalMembers) * 100)}%
-                    </span>
-                  </div>
-                  <div className="progress-bar-premium">
-                    <div 
-                      className="progress-fill-premium" 
-                      style={{ width: `${Math.round(((sheet._count?.entries || 0) / sheet.totalMembers) * 100)}%` }}
-                    ></div>
-                  </div>
-                </div>
-              )}
-              
-              <div className="action-buttons-group">
-                {sheet.enableWifiCheckin && (
-                  <button 
-                    className="checkin-btn-qr"
-                    onClick={() => setShowQRScanner(true)}
-                    disabled={checkingIn === sheet.id}
+                const progress = sheet.totalMembers
+                  ? Math.min(
+                      100,
+                      Math.round((attendanceCount / sheet.totalMembers) * 100)
+                    )
+                  : 0;
+
+                return (
+                  <article
+                    key={sheet.id}
+                    className="meeting-card-new"
+                    style={{ animationDelay: `${index * 70}ms` }}
                   >
-                    <QrCode size={18} />
-                    Scan QR
-                  </button>
-                )}
-                
-                <button 
-                  className="checkin-btn-premium"
-                  onClick={() => handleCheckin(sheet.id)}
-                  disabled={checkingIn === sheet.id}
-                >
-                  {checkingIn === sheet.id ? (
-                    <>
-                      <div className="btn-spinner"></div>
-                      Checking in...
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle size={20} />
-                      Self Check-in
-                      <ChevronRight size={18} className="btn-arrow" />
-                    </>
-                  )}
-                </button>
-              </div>
+
+                    <div className="meeting-card-top">
+                      <div className="meeting-status-group">
+
+                        {sheet.isActive ? (
+                          <span className="meeting-status active">
+                            <span  />
+                          <Radio color="red" size={18}/>  LIVE NOW
+                          </span>
+                        ) : (
+                          <span className="meeting-status closed">
+                            <Lock size={12} />
+                            CLOSED
+                          </span>
+                        )}
+
+                        {sheet.enableQrCheckin && (
+                          <span className="meeting-qr-label">
+                            <QrCode size={13} />
+                            QR AVAILABLE
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="meeting-time">
+                        <Clock size={14} />
+                        {sheet.eventTime || 'Time not specified'}
+                      </div>
+                    </div>
+
+                    <div className="meeting-heading">
+                      <span className="meeting-number">
+                        MEETING {String(index + 1).padStart(2, '0')}
+                      </span>
+
+                      <h3>{sheet.title}</h3>
+                    </div>
+
+                    {sheet.description && (
+                      <div className="meeting-description-new">
+                        <div className="description-heading">
+                          <FileText size={15} />
+                          <span>MEETING DETAILS</span>
+                        </div>
+
+                        <p>
+                          {expandedDescriptions[sheet.id]
+                            ? sheet.description
+                            : sheet.description.length > 150
+                              ? `${sheet.description.substring(0, 150)}...`
+                              : sheet.description}
+                        </p>
+
+                        {sheet.description.length > 150 && (
+                          <button
+                            className="description-toggle"
+                            onClick={() => toggleDescription(sheet.id)}
+                          >
+                            {expandedDescriptions[sheet.id] ? (
+                              <>
+                                Show less <ChevronUp size={15} />
+                              </>
+                            ) : (
+                              <>
+                                Read more <ChevronDown size={15} />
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="meeting-details-new">
+
+                      <div className="meeting-detail">
+                        <div className="detail-icon">
+                          <Calendar size={17}  />
+                        </div>
+                        <div>
+                          <span>DATE</span>
+                          <strong>{formatDate(sheet.eventDate)}</strong>
+                        </div>
+                      </div>
+
+                      <div className="meeting-detail">
+                        <div className="detail-icon">
+                          <MapPin size={17} />
+                        </div>
+                        <div>
+                          <span>LOCATION</span>
+                          <strong>{sheet.location || 'ZUCA'}</strong>
+                        </div>
+                      </div>
+
+                      <div className="meeting-detail">
+                        <div className="detail-icon">
+                          <Users size={17} />
+                        </div>
+                        <div>
+                          <span>ATTENDANCE</span>
+                          <strong>
+                            {attendanceCount} checked in
+                          </strong>
+                        </div>
+                      </div>
+
+                      {sheet.enableWifiCheckin && sheet.wifiSSID && (
+                        <div className="meeting-detail">
+                          <div className="detail-icon">
+                            <Wifi size={17} />
+                          </div>
+                          <div>
+                            <span>WI-FI CHECK-IN</span>
+                            <strong>Network verification enabled</strong>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {sheet.totalMembers > 0 && (
+                      <div className="meeting-progress">
+                        <div className="progress-heading">
+                          <span>Attendance progress</span>
+                          <strong>{progress}%</strong>
+                        </div>
+
+                        <div className="progress-track">
+                          <div
+                            className="progress-value"
+                            style={{ width: `${progress}%` }}
+                          />
+                        </div>
+
+                        <span className="progress-caption">
+                          {attendanceCount} of {sheet.totalMembers} members
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="meeting-actions">
+
+                      {sheet.enableWifiCheckin && (
+                        <button
+                          className="qr-checkin-button"
+                          onClick={() => setShowQRScanner(true)}
+                          disabled={checkingIn === sheet.id}
+                        >
+                          <QrCode size={18} color="#ca028e" />
+                          <span>Scan QR</span>
+                        </button>
+                      )}
+
+                      <button
+                        className="self-checkin-button"
+                        onClick={() => handleCheckin(sheet.id)}
+                        disabled={checkingIn === sheet.id}
+                      >
+                        {checkingIn === sheet.id ? (
+                          <>
+                            <span className="button-spinner" />
+                            Checking in...
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle size={19} />
+                            Self Check-in
+                            <ChevronRight size={18} />
+                          </>
+                        )}
+                      </button>
+
+                    </div>
+
+                  </article>
+                );
+              })}
             </div>
-          ))}
-        </div>
-      )}
-      
-      {/* History Section */}
-      <div className="history-section-premium">
-        <div className="history-content">
-          <div className="history-icon-wrapper">
-           <img src={logo} alt="Loading..." style={{ width: '50px', height: '70px' }} />
+          )}
+        </section>
+
+        {/* HISTORY */}
+        <section className="attendance-history-card">
+          <div className="history-brand">
+            <img src={logo} alt="ZUCA logo" />
           </div>
-          <div className="history-text">
-            <h4>Your Attendance Record</h4>
-            <p>View your complete check-in history and statistics</p>
+
+          <div className="history-description">
+            <span className="section-kicker">YOUR RECORDS</span>
+            <h3>Attendance history</h3>
+            <p>
+              Review your previous meetings, attendance records
+              and participation statistics.
+            </p>
           </div>
-          <button className="history-btn-premium" onClick={() => navigate('/member/attendance-history')}>
-            View History <ChevronRight size={16} />
+
+          <button
+            className="history-action"
+            onClick={() => navigate('/member/attendance-history')}
+          >
+            View history
+            <ChevronRight size={17} />
           </button>
-        </div>
-      </div>
+        </section>
+
+        <footer className="attendance-footer">
+          <span>ZETECH UNIVERSITY CATHOLIC ACTION</span>
+          <span>MEMBER ATTENDANCE PORTAL</span>
+        </footer>
+
+      </main>
 
       {showQRScanner && (
         <QRScanner
           onClose={() => setShowQRScanner(false)}
           onSuccess={() => {
-            showToast('✅ Checked in via QR Code!', 'success');
+            showToast('Checked in successfully via QR code!', 'success');
             fetchActiveSheets();
           }}
         />
       )}
 
       {showPicker && pickerSheet && (
-  <CategoryPickerModal
-    categoryName={pickerSheet.categoryName}
-    options={pickerSheet.categoryOptions}
-    required={pickerSheet.categoryRequired}
-    onSelect={(value) => {
-      setShowPicker(false);
-      const id = pickerSheet.id;
-      setPickerSheet(null);
-      handleCheckin(id, value);
-    }}
-    onClose={() => {
-      setShowPicker(false);
-      setPickerSheet(null);
-    }}
-  />
-)}
-      
-      <style>{`
-        .member-attendance {
-          min-height: 100vh;
-          background: linear-gradient(135deg, #f5f7fa 0%, #e9edf2 100%);
-          
-          margin-bottom: 70px;
-          padding: 0;
-        }
-        
-        .hero-header {
-          background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-          padding: 0px 0px 0px;
-          position: relative;
-          
-          overflow: hidden;
-        }
-        
-        .hero-bg-pattern {
-          position: absolute;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          background-image: radial-gradient(circle at 20% 80%, rgba(56, 189, 248, 0.08) 0%, transparent 50%);
-          pointer-events: none;
-        }
-        
-        .back-btn-hero {
-          background: rgba(255,255,255,0.1);
-          backdrop-filter: blur(10px);
-          border: 1px solid rgba(255,255,255,0.2);
-          padding: 8px 16px;
-          border-radius: 40px;
-          top: 20px;
-          color: white;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          font-size: 13px;
-          transition: all 0.2s;
-        }
-        
-        .back-btn-hero:hover {
-          background: rgba(255,255,255,0.2);
-          transform: translateX(-4px);
-        }
-        
-        .refresh-btn-hero {
-          position: absolute;
-          top: 7px;
-          right: 24px;
-          background: rgba(255,255,255,0.1);
-          backdrop-filter: blur(10px);
-          border: 1px solid rgba(255,255,255,0.2);
-          width: 40px;
-          height: 40px;
-          border-radius: 40px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: white;
-          cursor: pointer;
-          transition: all 0.2s;
-        }
-        
-        .refresh-btn-hero:hover {
-          background: rgba(255,255,255,0.2);
-          transform: rotate(90deg);
-        }
-        
-        .hero-content {
-          text-align: center;
-          margin-top: -24px;
-        }
-        
-        .hero-greeting {
-          display: inline-flex;
-          align-items: top;
-          gap: 8px;
-          background: rgba(255, 255, 255, 0);
-          backdrop-filter: blur(10px);
-          padding: 6px 16px;
-          border-radius: 40px;
-          margin-top: 20px;
-          margin-bottom: 0px;
-        }
-        
-        .greeting-text {
-          font-size: 13px;
-          color: #94a3b8;
-        }
-        
-        .hero-title {
-          font-size: 36px;
-          font-weight: 700;
-          color: white;
-          margin: 0 0 12px 0;
-        }
-        
-        .hero-highlight {
-          background: linear-gradient(135deg, #60a5fa, #c084fc);
-          -webkit-background-clip: text;
-          background-clip: text;
-          color: transparent;
-        }
-        
-        .hero-subtitle {
-          font-size: 14px;
-          color: #94a3b8;
-          max-width: 400px;
-          margin: 0 auto;
-        }
-        
-        .stats-overview {
-          display: flex;
-          gap: 16px;
-          padding: 0 24px;
-          margin-top: 5px;
-          position: relative;
-          z-index: 2;
-          flex-wrap: wrap;
-        }
-        
-        .stat-card-overview {
-          flex: 1;
-          background: white;
-          border-radius: 20px;
-          padding: 3px;
-          display: flex;
-          align-items: center;
-          gap: 14px;
-          box-shadow: 0 8px 20px rgba(0,0,0,0.08);
-          border: 1px solid #e2e8f0;
-        }
-        
-        .stat-icon-overview {
-          width: 48px;
-          height: 48px;
-          border-radius: 16px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-        
-        .stat-icon-overview.meetings { background: #eff6ff; color: #3b82f6; }
-        .stat-icon-overview.members { background: #dcfce7; color: #22c55e; }
-        .stat-icon-overview.streak { background: #fef3c7; color: #f59e0b; }
-        
-        .stat-info-overview {
-          display: flex;
-          flex-direction: column;
-        }
-        
-        .stat-value-overview {
-          font-size: 24px;
-          font-weight: 700;
-          color: #1e293b;
-        }
-        
-        .stat-label-overview {
-          font-size: 11px;
-          color: #64748b;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-        }
-        
-        .meetings-list {
-          padding: 24px;
-          display: flex;
-          flex-direction: column;
-          gap: 24px;
-          max-width: 900px;
-          margin: 0 auto;
-        }
-        
-        .meeting-card-premium {
-          background: white;
-          border-radius: 28px;
-          padding: 24px;
-          position: relative;
-          overflow: hidden;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          animation: fadeInUp 0.5s ease forwards;
-          opacity: 0;
-          transform: translateY(20px);
-        }
-        
-        @keyframes fadeInUp {
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        
-        .meeting-card-premium:hover {
-          transform: translateY(-4px);
-          box-shadow: 0 20px 35px -12px rgba(0,0,0,0.15);
-        }
-        
-        .card-glow {
-          position: absolute;
-          top: 0;
-          left: 0;
-          right: 0;
-          height: 4px;
-          background: linear-gradient(90deg, #dc2626, #f97316, #dc2626);
-          background-size: 200% 100%;
-          animation: shimmerGlow 2s infinite;
-        }
-        
-        @keyframes shimmerGlow {
-          0% { background-position: 200% 0; }
-          100% { background-position: -200% 0; }
-        }
-        
-        .card-header-premium {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 16px;
-          flex-wrap: wrap;
-          gap: 10px;
-        }
-        
-        .closed-badge-premium {
-          background: #64748b;
-          color: white;
-          font-size: 11px;
-          font-weight: 600;
-          padding: 5px 12px;
-          border-radius: 30px;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          letter-spacing: 0.5px;
-        }
-        
-        .badge-group {
-          display: flex;
-          gap: 8px;
-          flex-wrap: wrap;
-        }
-        
-        .live-badge-premium {
-          background: linear-gradient(135deg, #dc2626, #b91c1c);
-          color: white;
-          font-size: 11px;
-          font-weight: 600;
-          padding: 5px 12px;
-          border-radius: 30px;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          letter-spacing: 0.5px;
-        }
-        
-        .qr-badge-premium {
-          background: #dcfce7;
-          color: #059669;
-          font-size: 11px;
-          font-weight: 600;
-          padding: 5px 12px;
-          border-radius: 30px;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-        }
-        
-        .time-badge {
-          background: #f8fafc;
-          padding: 5px 12px;
-          border-radius: 30px;
-          font-size: 12px;
-          font-weight: 500;
-          color: #64748b;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-        }
-        
-        .meeting-title-premium {
-          font-size: 20px;
-          font-weight: 700;
-          color: #0f172a;
-          margin: 0 0 20px 0;
-          letter-spacing: -0.3px;
-        }
+        <CategoryPickerModal
+          categoryName={pickerSheet.categoryName}
+          options={pickerSheet.categoryOptions}
+          required={pickerSheet.categoryRequired}
+          onSelect={(value) => {
+            setShowPicker(false);
+            const id = pickerSheet.id;
+            setPickerSheet(null);
+            handleCheckin(id, value);
+          }}
+          onClose={() => {
+            setShowPicker(false);
+            setPickerSheet(null);
+          }}
+        />
+      )}
 
-        /* Meeting Description */
-.meeting-description-premium {
+      <style>{styles}</style>
+    </div>
+  );
+}
+
+const styles = `
+.member-attendance-new {
+  --att-ink: #202b38;
+  --att-muted: #718096;
+  --att-border: #e5e9ee;
+  --att-surface: #ffffff;
+  --att-page: #f5f6f8;
+  --att-soft: #f1f3f5;
+  --att-neutral: #586474;
+
+  min-height: 100vh;
+  margin-bottom: 70px;
+  background: var(--att-page);
+  color: var(--att-ink);
+  font-family: inherit;
+}
+
+/* HEADER */
+
+.attendance-header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 270px;
+  background: #202b38;
+  color: #ffffff;
+  padding: 18px 24px 0;
+}
+
+.attendance-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.attendance-cover-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+ background:
+    linear-gradient(
+      180deg,
+      rgba(0,0,0,.35) 0%,
+      rgba(0,0,0,.08) 38%,
+      rgba(255,255,255,.12) 45%,
+      rgba(255,255,255,.78) 78%,
+      #fffffff8 98%
+    ) !important;
+
+  pointer-events: none;
+}
+.attendance-cover {
+  filter: brightness(45%);
+}
+.attendance-header-inner {
+  position: relative;
+  z-index: 2;
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.header-top-row {
   display: flex;
-  gap: 12px;
-  margin: 0 0 20px 0;
-  padding: 14px 18px;
-  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-  border-radius: 16px;
-  border-left: 4px solid #3b82f6;
-  transition: all 0.3s ease;
+  align-items: center;
+  justify-content: space-between;
 }
 
-.meeting-description-premium:hover {
-  background: linear-gradient(135deg, #f1f5f9 0%, #e9edf2 100%);
-  border-left-color: #2563eb;
+.attendance-back,
+.attendance-refresh {
+  border: 1px solid rgba(255,255,255,.18);
+  background: rgba(255,255,255,.07);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  cursor: pointer;
+  transition: background .2s ease;
 }
 
-.description-icon {
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  background: #eff6ff;
+.attendance-back {
+  border-radius: 9px;
+  padding: 9px 13px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.attendance-refresh {
+  width: 39px;
+  height: 39px;
+  border-radius: 9px;
+}
+
+.attendance-back:hover,
+.attendance-refresh:hover {
+  background: rgba(255,255,255,.16);
+}
+
+.attendance-refresh:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.header-main {
+  padding: 35px 0 27px;
+}
+
+.header-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #b7c1cc;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  margin-bottom: 12px;
+}
+
+.header-main h1 {
+  font-size: clamp(29px, 5vw, 42px);
+  line-height: 1.15;
+  letter-spacing: -1.2px;
+  margin: 0 0 10px;
+  color: #fff;
+  font-weight: 750;
+}
+
+.header-main p {
+  color: #ffffff;
+  font-size: 14px;
+  line-height: 1.6;
+  max-width: 540px;
+  margin: 0;
+}
+
+.header-bottom {
+  border-top: 1px solid rgba(255,255,255,.12);
+  padding: 16px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.header-member {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.member-avatar {
+  width: 39px;
+  height: 39px;
   border-radius: 50%;
+  background: #e907cb;
+  color: #fbfbfc;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #3b82f6;
-  margin-top: 2px;
+  font-weight: 750;
+  font-size: 15px;
+  flex-shrink: 0;
 }
 
-.description-content {
+.header-member > div:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+
+.member-label {
+  font-size: 9px;
+  letter-spacing: 1px;
+  color:#e907cb;
+  font-weight: 700;
+}
+
+.header-member strong {
+  color: #e907cb;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.header-meeting-count {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #ffffff;
+  padding: 5px 10px;
+  background: #e907cb;
+  border-radius: 12px;
+}
+
+.header-meeting-count span {
+  font-size: 24px;
+  font-weight: 750;
+}
+
+.header-meeting-count small {
+  color: #ffffff;
+  font-size: 8px;
+}
+
+/* MAIN */
+
+.attendance-main {
+  max-width: 1080px;
+  padding: 26px 24px 20px;
+  margin: 0 auto;
+}
+
+.section-kicker {
+  display: block;
+  font-size: 10px;
+  font-weight: 750;
+  color: #818b97;
+  letter-spacing: 1.3px;
+  margin-bottom:6px;
+  margin-top: -60px;
+}
+
+.summary-heading,
+.meetings-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 16px;
+}
+
+.summary-heading h2,
+.meetings-section-heading h2 {
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -.4px;
+  color: var(--att-ink);
+  margin: 0;
+}
+
+.summary-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--att-muted);
+  white-space: nowrap;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.summary-card {
+  background: #fff;
+  border: 1px solid var(--att-border);
+  border-radius: 13px;
+  padding: 17px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+
+.summary-icon {
+  width: 42px;
+  height: 42px;
+  background: #f0f2f4;
+  border-radius: 10px;
+  color: #566272;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.summary-card > div:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+
+.summary-card strong {
+  font-size: 23px;
+  line-height: 1.1;
+  font-weight: 750;
+  color: var(--att-ink);
+}
+
+.summary-card span {
+  font-size: 11px;
+  color: var(--att-muted);
+}
+
+/* CONNECTION */
+
+.connection-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--att-border);
+  border-radius: 12px;
+  background: #fff;
+  padding: 13px 15px;
+  margin-bottom: 22px;
+}
+
+.connection-icon {
+  width: 36px;
+  height: 36px;
+  background: #f0f2f4;
+  border-radius: 9px;
+  color: #596574;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.connection-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   flex: 1;
   min-width: 0;
 }
 
-.description-text-premium {
-  margin: 0 0 8px 0;
-  font-size: 14px;
-  color: #334155;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  transition: all 0.3s ease;
+.connection-copy strong {
+  font-size: 12px;
+  color: var(--att-ink);
 }
 
-.description-text-premium.truncated {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.connection-copy span {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--att-muted);
 }
 
-.description-expand-btn {
-  background: none;
-  border: none;
-  color: #3b82f6;
-  font-weight: 600;
+.connection-count {
+  background: #eceff2;
+  color: #465363;
+  font-size: 12px;
+  font-weight: 750;
+  border-radius: 20px;
+  padding: 5px 9px;
+}
+
+.connection-spinner {
+  animation: attendance-spin .8s linear infinite;
+  color: #687585;
+}
+
+@keyframes attendance-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* MEETINGS */
+
+.meetings-section {
+  margin-top: 34px;
+}
+
+.meetings-section-heading {
+  margin-bottom: 19px;
+}
+
+.meetings-section-heading p {
+  font-size: 12px;
+  color: var(--att-muted);
+  margin: 5px 0 0;
+  line-height: 1.5;
+}
+
+.meetings-total {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 35px;
+  height: 35px;
+  border: 1px solid var(--att-border);
+  background: #fff;
+  border-radius: 9px;
   font-size: 13px;
-  cursor: pointer;
-  padding: 4px 0;
+  font-weight: 750;
+  color: var(--att-ink);
+  flex-shrink: 0;
+}
+
+.meetings-list-new {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+
+.meeting-card-new {
+  background: #fff;
+  border: 1px solid var(--att-border);
+  border-radius: 15px;
+  padding: 22px;
+  min-width: 0;
+  animation: meeting-appear .4s ease both;
+  transition: box-shadow .2s ease, border-color .2s ease;
+}
+
+@keyframes meeting-appear {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.meeting-card-new:hover {
+  border-color: #cbd2da;
+  box-shadow: 0 7px 22px rgba(26, 39, 54, .055);
+}
+
+.meeting-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.meeting-status-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+
+.meeting-status,
+.meeting-qr-label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all 0.2s ease;
   border-radius: 6px;
+  padding: 6px 9px;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .65px;
 }
 
-.description-expand-btn:hover {
-  color: #2563eb;
-  background: rgba(59, 130, 246, 0.08);
-  padding: 4px 8px;
-  margin-left: -4px;
+.meeting-status.active {
+  background: #eef1f3;
+  color: #394654;
 }
 
-.description-expand-btn:active {
-  transform: scale(0.95);
+.status-dot {
+  width: 7px;
+  height: 7px;
+  background: #5f6c78;
+  border-radius: 50%;
 }
-        
-        .details-grid-premium {
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-          gap: 16px;
-          margin-bottom: 20px;
-        }
-        
-        .detail-card-premium {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 12px;
-          background: #f8fafc;
-          border-radius: 16px;
-          transition: all 0.2s;
-        }
-        
-        .detail-card-premium:hover {
-          background: #f1f5f9;
-          transform: translateX(4px);
-        }
-        
-        .detail-card-premium.wifi-highlight {
-          background: #f0fdf4;
-          border-left: 3px solid #22c55e;
-        }
-        
-        .detail-card-premium div {
-          display: flex;
-          flex-direction: column;
-        }
-        
-        .detail-label {
-          font-size: 10px;
-          color: #94a3b8;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-        }
-        
-        .detail-value {
-          font-size: 13px;
-          font-weight: 600;
-          color: #1e293b;
-        }
-        
-        .progress-section {
-          margin-bottom: 20px;
-        }
-        
-        .progress-header {
-          display: flex;
-          justify-content: space-between;
-          font-size: 12px;
-          color: #64748b;
-          margin-bottom: 8px;
-        }
-        
-        .progress-percent {
-          font-weight: 700;
-          color: #3b82f6;
-        }
-        
-        .progress-bar-premium {
-          height: 8px;
-          background: #e2e8f0;
-          border-radius: 10px;
-          overflow: hidden;
-        }
-        
-        .progress-fill-premium {
-          height: 100%;
-          background: linear-gradient(90deg, #3b82f6, #8b5cf6);
-          border-radius: 10px;
-          transition: width 0.5s ease;
-        }
-        
-        .checkin-btn-premium {
-          width: 100%;
-          background: linear-gradient(135deg, #1e293b, #0f172a);
-          color: white;
-          border: none;
-          padding: 16px;
-          border-radius: 20px;
-          font-size: 16px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: all 0.3s ease;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 10px;
-          position: relative;
-          overflow: hidden;
-        }
-        
-        .checkin-btn-premium::before {
-          content: '';
-          position: absolute;
-          top: 0;
-          left: -100%;
-          width: 100%;
-          height: 100%;
-          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
-          transition: left 0.5s ease;
-        }
-        
-        .checkin-btn-premium:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 8px 25px rgba(15, 23, 42, 0.3);
-        }
-        
-        .checkin-btn-premium:hover::before {
-          left: 100%;
-        }
-        
-        .checkin-btn-premium:disabled {
-          opacity: 0.6;
-          cursor: not-allowed;
-          transform: none;
-        }
-        
-        .btn-arrow {
-          transition: transform 0.2s ease;
-        }
-        
-        .checkin-btn-premium:hover .btn-arrow {
-          transform: translateX(4px);
-        }
-        
-        .btn-spinner {
-          width: 18px;
-          height: 18px;
-          border: 2px solid rgba(255,255,255,0.3);
-          border-top-color: white;
-          border-radius: 50%;
-          animation: spin 0.8s linear infinite;
-        }
-        
-        .history-section-premium {
-          padding: 24px;
-          background: white;
-          margin: 24px 24px 40px;
-          border-radius: 24px;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-          border: 1px solid #e2e8f0;
-        }
-        
-        .history-content {
-          display: flex;
-          align-items: center;
-          gap: 20px;
-          flex-wrap: wrap;
-        }
-        
-        .history-icon-wrapper {
-          width: 56px;
-          height: 56px;
-          background: linear-gradient(135deg, #eff6ff04, #e0f2fe04);
-          border-radius: 20px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: #3b83f602;
-        }
-        
-        .history-text {
-          flex: 1;
-        }
-        
-        .history-text h4 {
-          margin: 0 0 4px 0;
-          font-size: 16px;
-          font-weight: 600;
-          color: #1e293b;
-        }
-        
-        .history-text p {
-          margin: 0;
-          font-size: 13px;
-          color: #64748b;
-        }
-        
-        .history-btn-premium {
-          background: #f1f5f9;
-          border: none;
-          padding: 12px 24px;
-          border-radius: 40px;
-          font-weight: 600;
-          font-size: 14px;
-          color: #1e293b;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          transition: all 0.2s;
-        }
-        
-        .history-btn-premium:hover {
-          background: #e2e8f0;
-          gap: 12px;
-        }
-        
-        .empty-state-premium {
-          text-align: center;
-          padding: 60px 24px;
-          margin: 40px 24px;
-          background: white;
-          border-radius: 32px;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-        }
-        
-        .empty-state-icon {
-          font-size: 64px;
-          margin-bottom: 20px;
-        }
-        
-        .empty-state-premium h3 {
-          font-size: 22px;
-          margin-bottom: 8px;
-          color: #1e293b;
-        }
-        
-        .empty-state-premium p {
-          color: #64748b;
-          margin-bottom: 24px;
-        }
-        
-        .empty-state-decoration {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          padding: 8px 20px;
-          background: #f8fafc;
-          border-radius: 40px;
-          font-size: 13px;
-          color: #64748b;
-        }
-        
-        .toast-notification {
-          position: fixed;
-          bottom: 30px;
-          left: 50%;
-          transform: translateX(-50%);
-          padding: 14px 24px;
-          border-radius: 16px;
-          background: #1e293b;
-          color: white;
-          font-size: 14px;
-          z-index: 1000;
-          animation: slideUp 0.3s ease;
-          max-width: 350px;
-          width: 90%;
-          text-align: center;
-          white-space: pre-line;
-          line-height: 1.5;
-        }
-        
-        .toast-notification.error {
-          background: #ef4444;
-        }
-        
-        .toast-notification.success {
-          background: #22c55e;
-        }
-        
-        @keyframes slideUp {
-          from {
-            opacity: 0;
-            transform: translateX(-50%) translateY(20px);
-          }
-          to {
-            opacity: 1;
-            transform: translateX(-50%) translateY(0);
-          }
-        }
-        
-        .action-buttons-group {
-          display: flex;
-          gap: 12px;
-          margin-top: 16px;
-        }
 
-        .checkin-btn-qr {
-          flex: 1;
-          background: linear-gradient(135deg, #059669, #047857);
-          color: white;
-          border: none;
-          padding: 14px 12px;
-          border-radius: 20px;
-          font-size: 14px;
-          font-weight: 600;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-        }
+.meeting-status.closed {
+  background: #f0f1f3;
+  color: #66717e;
+}
 
-        .checkin-btn-qr:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 8px 25px rgba(5, 150, 105, 0.3);
-        }
+.meeting-qr-label {
+  background: #f4f5f6;
+  color: #596574;
+}
 
-        .offline-banner {
-          position: fixed;
-          bottom: 20px;
-          left: 50%;
-          transform: translateX(-50%);
-          z-index: 1000;
-          border-radius: 50px;
-          padding: 10px 20px;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-          animation: slideUp 0.3s ease;
-        }
+.meeting-time {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: #657181;
+  background: #f5f6f7;
+  border-radius: 7px;
+  padding: 7px 10px;
+}
 
-        .offline-banner.offline {
-          background: #f59e0b;
-          color: white;
-        }
+.meeting-heading {
+  margin: 19px 0 16px;
+}
 
-        .offline-banner.pending {
-          background: #3b82f6;
-          color: white;
-        }
+.meeting-number {
+  display: block;
+  font-size: 9px;
+  color: #8a949f;
+  font-weight: 750;
+  letter-spacing: 1.1px;
+  margin-bottom: 6px;
+}
 
-        .banner-content {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          font-size: 13px;
-          font-weight: 500;
-        }
+.meeting-heading h3 {
+  color: var(--att-ink);
+  font-size: clamp(18px, 3vw, 22px);
+  line-height: 1.35;
+  font-weight: 750;
+  letter-spacing: -.45px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 
-        .banner-icon {
-          font-size: 16px;
-        }
+/* DESCRIPTION */
 
-        .pending-badge {
-          background: rgba(255,255,255,0.2);
-          padding: 2px 8px;
-          border-radius: 20px;
-          font-size: 11px;
-        }
+.meeting-description-new {
+  background: #f7f8f9;
+  border: 1px solid #edf0f2;
+  border-radius: 10px;
+  padding: 13px 15px;
+  margin-bottom: 18px;
+}
 
-        .banner-text {
-          font-size: 11px;
-          opacity: 0.9;
-        }
+.description-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #687482;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .9px;
+  margin-bottom: 7px;
+}
 
-        .sync-spinner-small {
-          width: 14px;
-          height: 14px;
-          border: 2px solid rgba(255,255,255,0.3);
-          border-top-color: white;
-          border-radius: 50%;
-          animation: spin 0.8s linear infinite;
-          display: inline-block;
-        }
+.meeting-description-new p {
+  font-size: 12px;
+  color: #596574;
+  line-height: 1.7;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
-        @media (max-width: 640px) {
-          .hero-title {
-            font-size: 28px;
-          }
-          
-          .stats-overview {
-            flex-direction: column;
-            gap: 12px;
-            padding: 0 16px;
-          }
-          
-          .meetings-list {
-            padding: 16px;
-          }
-          
-          .meeting-card-premium {
-            padding: 18px;
-          }
-          
-          .details-grid-premium {
-            grid-template-columns: 1fr;
-          }
-          
-          .history-section-premium {
-            margin: 16px;
-            padding: 18px;
-          }
-          
-          .history-content {
-            flex-direction: column;
-            text-align: center;
-          }
-          
-          .hero-content {
-            padding-right: 48px;
-          }
+.description-toggle {
+  border: 0;
+  background: transparent;
+  color: #4c5967;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 8px 0 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
 
-          .offline-banner {
-            bottom: 10px;
-            padding: 8px 16px;
-          }
-          
-          .banner-content {
-            font-size: 11px;
-            gap: 8px;
-          }
-          
-          .banner-text {
-            display: none;
-          }
-        }
+/* DETAILS */
 
+.meeting-details-new {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
 
-        .meeting-description-premium {
-    padding: 12px 14px;
+.meeting-detail {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #edf0f2;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.detail-icon {
+  width: 34px;
+  height: 34px;
+  color: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.meeting-detail > div:last-child {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.meeting-detail span {
+  color: #8a949f;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .65px;
+}
+
+.meeting-detail strong {
+  color: #e60a15;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* PROGRESS */
+
+.meeting-progress {
+  padding: 13px 0 0;
+  border-top: 1px solid #edf0f2;
+  margin-bottom: 18px;
+}
+
+.progress-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: #697583;
+  margin-bottom: 9px;
+}
+
+.progress-heading strong {
+  color: #344150;
+  font-size: 12px;
+}
+
+.progress-track {
+  width: 100%;
+  height: 6px;
+  background: #e9edf0;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.progress-value {
+  height: 100%;
+  background: #697583;
+  border-radius: inherit;
+  transition: width .4s ease;
+}
+
+.progress-caption {
+  display: block;
+  margin-top: 7px;
+  color: #8a949f;
+  font-size: 10px;
+}
+
+/* ACTIONS */
+
+.meeting-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 5px;
+}
+
+.self-checkin-button,
+.qr-checkin-button {
+  min-height: 46px;
+  border-radius: 9px;
+  padding: 11px 15px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background .2s ease, transform .2s ease;
+}
+
+.self-checkin-button {
+  flex: 1;
+  background: #d612a5;
+  border: 1px solid #263342;
+  color: #fff;
+}
+
+.self-checkin-button:hover {
+  background: #ff0000;
+  transform: translateY(-1px);
+}
+
+.qr-checkin-button {
+  flex: 0 0 auto;
+  background: #f0f2f4;
+  border: 1px solid #e1e5e9;
+  color: #3f4c5a;
+}
+
+.qr-checkin-button:hover {
+  background: #e5e9ed;
+}
+
+.self-checkin-button:disabled,
+.qr-checkin-button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.button-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255,255,255,.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: attendance-spin .7s linear infinite;
+}
+
+/* EMPTY STATE */
+
+.attendance-empty {
+  padding: 48px 22px;
+  border: 1px solid var(--att-border);
+  border-radius: 14px;
+  background: #fff;
+  text-align: center;
+}
+
+.empty-icon {
+  width: 62px;
+  height: 62px;
+  background: #f0f2f4;
+  color: #647180;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 17px;
+  border-radius: 14px;
+}
+
+.attendance-empty h3 {
+  color: var(--att-ink);
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+
+.attendance-empty p {
+  color: var(--att-muted);
+  font-size: 12px;
+  line-height: 1.7;
+  max-width: 370px;
+  margin: 0 auto 19px;
+}
+
+.empty-refresh {
+  border: 1px solid #dce1e6;
+  background: #f5f6f7;
+  color: #465361;
+  padding: 10px 15px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* HISTORY */
+
+.attendance-history-card {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  padding: 21px;
+  background: #fff;
+  border: 1px solid var(--att-border);
+  border-radius: 14px;
+  margin-top: 30px;
+}
+
+.history-brand {
+  width: 55px;
+  height: 55px;
+  background: #f5f6f7;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.history-brand img {
+  width: 35px;
+  height: 43px;
+  object-fit: contain;
+}
+
+.history-description {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-description .section-kicker {
+  margin-bottom: 5px;
+}
+
+.history-description h3 {
+  color: var(--att-ink);
+  font-size: 15px;
+  margin: 0 0 5px;
+  font-weight: 750;
+}
+
+.history-description p {
+  color: var(--att-muted);
+  font-size: 11px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.history-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
+  background: #d612a5;
+  border: 1px solid #ee1367;
+  color: #fff;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .2s ease;
+}
+
+.history-action:hover {
+  background: #3b4856;
+}
+
+/* FOOTER */
+
+.attendance-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #e4e8ec;
+  margin-top: 28px;
+  padding: 17px 0 5px;
+  color: #929ba5;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .7px;
+}
+
+/* TOAST */
+
+.attendance-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  min-width: 240px;
+  padding: 13px 17px;
+  border-radius: 10px;
+  background: #263342;
+  color: #fff;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  box-shadow: 0 8px 25px rgba(0,0,0,.16);
+  animation: toast-appear .25s ease;
+}
+
+.toast-indicator {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d5dce3;
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+
+.attendance-toast.success .toast-indicator {
+  background: #a9d5b8;
+}
+
+.attendance-toast.error .toast-indicator {
+  background: #e7aaaa;
+}
+
+.attendance-toast.info .toast-indicator {
+  background: #b6c9df;
+}
+
+@keyframes toast-appear {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* LOADING */
+
+.attendance-loading {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 35px 24px;
+}
+
+.loading-brand {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 20px;
+}
+
+.loading-brand img {
+  width: 48px;
+  height: 55px;
+  object-fit: contain;
+  opacity: .65;
+}
+
+.loading-line,
+.loading-grid > div {
+  background: #e5e8ec;
+  border-radius: 6px;
+  position: relative;
+  overflow: hidden;
+}
+
+.loading-line::after,
+.loading-grid > div::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, #f6f7f8, transparent);
+  animation: loading-shimmer 1.4s infinite;
+}
+
+@keyframes loading-shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+.loading-title {
+  width: 220px;
+  height: 28px;
+  margin: 0 auto 12px;
+}
+
+.loading-subtitle {
+  width: 300px;
+  max-width: 80%;
+  height: 13px;
+  margin: 0 auto 30px;
+}
+
+.loading-card {
+  background: #fff;
+  border: 1px solid #e5e9ee;
+  border-radius: 14px;
+  padding: 22px;
+  margin-bottom: 17px;
+}
+
+.loading-card > .loading-line {
+  height: 17px;
+  width: 45%;
+  margin-bottom: 12px;
+}
+
+.loading-card > .loading-line.short {
+  width: 25%;
+  height: 12px;
+}
+
+.loading-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 20px 0;
+}
+
+.loading-grid > div {
+  height: 65px;
+  background: #f0f2f4;
+  border-radius: 8px;
+}
+
+.loading-card > .loading-line.button-line {
+  width: 100%;
+  height: 44px;
+  margin-bottom: 0;
+}
+
+/* TABLETS */
+
+@media (max-width: 760px) {
+  .attendance-header {
+    padding-left: 19px;
+    padding-right: 19px;
+  }
+
+  .attendance-main {
+    padding: 23px 19px;
+  }
+
+  .summary-card {
+    padding: 13px;
     gap: 10px;
   }
-  
-  .description-icon {
-    width: 28px;
-    height: 28px;
+
+  .summary-icon {
+    width: 37px;
+    height: 37px;
   }
-  
-  .description-text-premium {
-    font-size: 13px;
+
+  .meeting-details-new {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  
-  .description-expand-btn {
+}
+
+/* PHONES */
+
+@media (max-width: 540px) {
+  .attendance-header {
+    padding: 14px 16px 0;
+  }
+
+  .header-main {
+    padding: 28px 0 22px;
+  }
+
+  .header-main h1 {
+    font-size: 30px;
+  }
+
+  .header-main p {
     font-size: 12px;
   }
+
+  .header-bottom {
+    padding: 13px 0;
+  }
+
+  .attendance-main {
+    padding: 20px 14px;
+  }
+
+  .summary-heading h2,
+  .meetings-section-heading h2 {
+    font-size: 17px;
+  }
+
+  .summary-date {
+    font-size: 10px;
+  }
+
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .summary-card {
+    padding: 12px 10px;
+    gap: 9px;
+    border-radius: 10px;
+  }
+
+  .summary-card:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .summary-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .summary-icon svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .summary-card strong {
+    font-size: 20px;
+  }
+
+  .summary-card span {
+    font-size: 10px;
+  }
+
+  .meetings-section {
+    margin-top: 27px;
+  }
+
+  .meeting-card-new {
+    padding: 16px;
+    border-radius: 12px;
+  }
+
+  .meeting-heading {
+    margin: 16px 0 13px;
+  }
+
+  .meeting-heading h3 {
+    font-size: 18px;
+  }
+
+  .meeting-details-new {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .meeting-detail {
+    padding: 10px 8px;
+    gap: 8px;
+  }
+
+  .detail-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .detail-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .meeting-detail span {
+    font-size: 8px;
+  }
+
+  .meeting-detail strong {
+    font-size: 10px;
+  }
+
+  .meeting-actions {
+    gap: 8px;
+  }
+
+  .self-checkin-button,
+  .qr-checkin-button {
+    min-height: 45px;
+    padding: 10px;
+    font-size: 11px;
+    gap: 7px;
+  }
+
+  .attendance-history-card {
+    padding: 15px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .history-brand {
+    width: 45px;
+    height: 45px;
+  }
+
+  .history-brand img {
+    width: 29px;
+    height: 36px;
+  }
+
+  .history-description {
+    flex: 1 1 calc(100% - 65px);
+  }
+
+  .history-action {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .attendance-footer {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    font-size: 8px;
+  }
+
+  .connection-banner {
+    padding: 11px;
+    gap: 9px;
+  }
+
+  .connection-copy span {
+    font-size: 10px;
+  }
+
+  .attendance-toast {
+    bottom: 18px;
+    font-size: 11px;
+  }
 }
-      `}</style>
-    </div>
-  );
+
+@media (max-width: 360px) {
+  .attendance-main {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+
+  .meeting-card-new {
+    padding: 13px;
+  }
+
+  .meeting-time {
+    font-size: 10px;
+  }
+
+  .meeting-details-new {
+    grid-template-columns: 1fr;
+  }
+
+  .meeting-actions {
+    flex-direction: column;
+  }
+
+  .qr-checkin-button,
+  .self-checkin-button {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .summary-card {
+    padding: 10px 8px;
+  }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .member-attendance-new *,
+  .member-attendance-new *::before,
+  .member-attendance-new *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }import { color } from 'framer-motion';
+
+}
+`;

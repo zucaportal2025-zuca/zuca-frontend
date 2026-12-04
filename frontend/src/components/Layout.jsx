@@ -11,19 +11,41 @@ import SmartTicker from "./SmartTicker";
 import {
   FiBell, FiMusic, FiMessageSquare, FiLogOut, FiChevronDown,
   FiMenu, FiX, FiChevronLeft, FiChevronRight, FiClock, FiCalendar,
+  FiUserCheck,
 } from "react-icons/fi";
 import {
   FaYoutube, FaComments, FaUserTie, FaImages,
   FaThLarge, FaHandHoldingHeart, FaDove,
   FaPrayingHands, FaGamepad, FaCalendarPlus,
   FaBirthdayCake, FaUser, FaRegFilePdf, FaSun, FaFilePdf,
-  FaBible, FaRegistered, FaFileImport,
+  FaBible, FaRegistered, FaFileImport, FaHistory,FaUserCheck
 } from "react-icons/fa";
 import { GiCalendar, GiPrayerBeads } from "react-icons/gi";
 import { toggleDark } from "../utils/darkReader";
 import { io } from "socket.io-client";
 import FloatingInstallButton from "./FloatingInstallButton";
 import { MdWavingHand } from "react-icons/md";
+import { FaUsers, FaCheck } from "react-icons/fa"; // or "react-icons/fa6"
+
+const FaUsersCheck = ({ color = "#ee0e46" }) => (
+  <span style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
+    <FaUsers style={{ color }} />
+    <FaCheck 
+      style={{ 
+        color, 
+        fontSize: "0.6em", 
+        position: "absolute", 
+        bottom: "0px", 
+  
+        right: "-5px",
+        background: "#fff", // Change this to match your sidebar background color
+        borderRadius: "50%"
+      }} 
+    />
+  </span>
+);
+
+
 
 const SIDEBAR_FULL = 230;
 const SIDEBAR_RAIL_DESKTOP = 56;
@@ -65,6 +87,7 @@ const PAGE_META = {
   "/mass-readings":         { title: "Mass Readings" },
   "/liturgical-calendar":   { title: "Liturgical Calendar" },
   "/member/attendance":     { title: "My Attendance" },
+  "/member/attendance-history": { title: "Attendance History" },
   "/join-jumuia":           { title: "Join a Jumuia" },
   "/jumuia-contributions":  { title: "My Jumuia" },
   "/executive":             { title: "Executive Team" },
@@ -302,7 +325,8 @@ function Layout() {
         { path: "/semester-registration", label: "Registration", icon: <FaRegistered /> },
         { path: "/schedules", label: "Semester Schedule", icon: <FaCalendarPlus /> },
         { path: "/contributions", label: "Contributions", icon: <FaHandHoldingHeart /> },
-        { path: "/member/attendance", label: "Attendance / Records", icon: <FaUser style={{ color: "#ee0e46" }} /> },
+{ path: "/member/attendance", label: "Active Attendance", icon: <FaUsersCheck /> },
+        { path: "/member/attendance-history", label: "Attendance History", icon: <FaHistory /> }
       ],
     },
     {
