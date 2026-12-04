@@ -34,8 +34,13 @@ import {
   ShieldCheck,
   Trash2,
   UserPlus,
-  Users,
+   Users,
   X,
+  GitBranch,
+  UserRound,
+  MessageCircle,
+  Shield,
+  Building2,
 } from "lucide-react";
 
 /*
@@ -71,6 +76,48 @@ const getArray = (value, keys = []) => {
   }
 
   return [];
+};
+
+const getCategoryStyle = (category) => {
+  const styles = {
+    leadership: { label: "Executive Leadership", color: "#244d75", light: "#edf2f7" },
+    choir:      { label: "Choir",               color: "#536c87", light: "#edf1f5" },
+    jumuia:     { label: "Jumuia",              color: "#426b62", light: "#edf3f0" },
+    media:      { label: "Media",               color: "#806b4b", light: "#f5f1e9" },
+    voice:      { label: "Voice Representatives", color: "#655e78", light: "#f0eef4" },
+    default:    { label: "Other Departments",   color: "#526477", light: "#edf1f5" },
+  };
+  return styles[String(category || "").toLowerCase()] || styles.default;
+};
+
+const normalizeNode = (position) => {
+  const assignment = position.assignment || null;
+  const user = assignment?.user || position.user || position.member || null;
+
+  const member = user
+    ? {
+        id: getId(user) || assignment?.userId || null,
+        name: getUserName(user),
+        profileImage: user.profileImage || null,
+        phone: assignment?.customPhone || user.phone || null,
+        email: assignment?.customEmail || user.email || null,
+      }
+    : null;
+
+  const children = Array.isArray(position.children) ? position.children : [];
+
+  return {
+    id: getId(position) || `${position.title}-${position.sortOrder || 0}`,
+    title: getPositionTitle(position),
+    category: position.category || "other",
+    level: position.level ?? null,
+    description: position.description || "",
+    sortOrder: position.sortOrder ?? 0,
+    member,
+    children: children
+      .map(normalizeNode)
+      .sort((a, b) => a.sortOrder - b.sortOrder),
+  };
 };
 
 const getId = (value) =>
@@ -205,7 +252,7 @@ function StatusPill({ children, muted = false }) {
 }
 
 export default function AdminExecutivePage() {
-  const [activeTab, setActiveTab] = useState("overview");
+ const [activeTab, setActiveTab] = useState("structure");
 
   const [positions, setPositions] = useState([]);
   const [tree, setTree] = useState([]);
@@ -912,6 +959,98 @@ export default function AdminExecutivePage() {
       );
     });
   };
+
+  const renderOrgNode = (node, depth = 0) => {
+  const categoryStyle = getCategoryStyle(node.category);
+  const member = node.member;
+  const hasChildren = node.children?.length > 0;
+
+  return (
+    <div className={`exec-org-node ${depth === 0 ? "exec-org-root" : ""}`} key={node.id}>
+      <div
+        className={`exec-org-card ${member ? "occupied" : "vacant"}`}
+        style={{
+          "--exec-node-color": categoryStyle.color,
+          "--exec-node-light": categoryStyle.light,
+        }}
+      >
+        <div className="exec-org-card-top">
+          <span className="exec-org-category">{categoryStyle.label}</span>
+          {member ? (
+            <span className="exec-org-status active"><span />Appointed</span>
+          ) : (
+            <span className="exec-org-status vacant">Vacant</span>
+          )}
+        </div>
+
+        <div className="exec-org-person">
+          <div className="exec-org-avatar">
+            {member?.profileImage ? (
+              <img src={member.profileImage} alt={member.name} loading="lazy" />
+            ) : member ? (
+              <span>{initials(member.name)}</span>
+            ) : (
+              <UserRound size={22} />
+            )}
+          </div>
+          <div className="exec-org-person-info">
+            <h4>{node.title}</h4>
+            <p>{member?.name || "Position currently unoccupied"}</p>
+            {node.level != null && (
+              <span className="exec-org-level">Level {node.level}</span>
+            )}
+          </div>
+        </div>
+
+        {node.description && <p className="exec-org-desc">{node.description}</p>}
+
+        {member ? (
+          <div className="exec-org-footer">
+            {member.phone && (
+              <>
+                <a href={`tel:${member.phone}`} className="exec-org-action" title="Call">
+                  <Phone size={14} />
+                </a>
+                <a
+                  href={`https://wa.me/${String(member.phone).replace(/\D/g, "").replace(/^0/, "254")}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="exec-org-action whatsapp"
+                  title="WhatsApp"
+                >
+                  <MessageCircle size={14} />
+                </a>
+              </>
+            )}
+            {member.email && (
+              <a href={`mailto:${member.email}`} className="exec-org-action" title="Email">
+                <Mail size={14} />
+              </a>
+            )}
+          </div>
+        ) : (
+          <div className="exec-org-footer vacant-footer">
+            <Shield size={13} /> Awaiting appointment
+          </div>
+        )}
+      </div>
+
+      {hasChildren && (
+        <div className="exec-org-children">
+          <div className="exec-org-line-down" />
+          <div className="exec-org-children-grid">
+            {node.children.map((child) => (
+              <div className="exec-org-child" key={child.id}>
+                <div className="exec-org-line-up" />
+                {renderOrgNode(child, depth + 1)}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
   const renderOverview = () => {
     const backendTotal =
@@ -1969,14 +2108,64 @@ export default function AdminExecutivePage() {
     );
   };
 
-  const tabs = [
-    { id: "overview", label: "Overview", icon: BarChart3 },
-    { id: "structure", label: "Position structure", icon: Network },
-    { id: "appointments", label: "Appointments", icon: Users },
-    { id: "members", label: "Members", icon: UserPlus },
-    { id: "insights", label: "Insights & history", icon: History },
-  ];
+  const renderOrgChart = () => {
+  const roots = tree?.length
+    ? tree.map(normalizeNode).sort((a, b) => a.sortOrder - b.sortOrder)
+    : hierarchy.sortPositions(hierarchy.roots).map(normalizeNode);
 
+  return (
+    <>
+      <div className="exec-page-heading">
+        <div>
+          <div className="exec-eyebrow">ORGANISATION CHART</div>
+          <h1>Executive hierarchy</h1>
+          <p>
+            Visual view of the leadership structure, showing reporting
+            relationships and appointment status across all positions.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="exec-button exec-button-secondary"
+          onClick={() => fetchAll(false)}
+        >
+          <RefreshCw size={16} />
+          Refresh chart
+        </button>
+      </div>
+
+      <section className="exec-panel">
+        <div className="exec-panel-heading">
+          <div>
+            <h2>Executive organisation chart</h2>
+            <p>{positions.length} positions · {assignments.length} active appointments</p>
+          </div>
+          <Network size={19} />
+        </div>
+
+        {roots.length ? (
+          <div className="exec-org-canvas">
+            {roots.map((root) => renderOrgNode(root))}
+          </div>
+        ) : (
+          <EmptyState
+            title="No structure to display"
+            description="Create positions and set parent relationships to build the chart."
+          />
+        )}
+      </section>
+    </>
+  );
+};
+
+ const tabs = [
+  { id: "structure", label: "Structure", icon: Network },
+  { id: "overview", label: "Overview", icon: BarChart3 },
+   { id: "org-chart", label: "Org chart", icon: GitBranch },
+  { id: "appointments", label: "Appointments", icon: Users },
+  { id: "members", label: "Members", icon: UserPlus },
+  { id: "insights", label: "Insights & history", icon: History },
+];
   return (
     <div className="exec-admin">
       <style>{`
@@ -2784,6 +2973,239 @@ export default function AdminExecutivePage() {
           margin-top: 16px;
         }
 
+
+                /* ===== Org chart tab ===== */
+
+        .exec-org-canvas {
+          padding: 34px 16px 40px;
+          background-color: #fff;
+          background-image: radial-gradient(#e9eef3 0.8px, transparent 0.8px);
+          background-size: 20px 20px;
+          border-radius: 8px;
+          overflow-x: auto;
+        }
+
+        .exec-org-node {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          width: 100%;
+          min-width: 0;
+        }
+
+        .exec-org-card {
+          width: 100%;
+          max-width: 320px;
+          min-width: 0;
+          background: #fff;
+          border: 1px solid #dfe6ed;
+          border-top: 3px solid var(--exec-node-color, #526477);
+          border-radius: 6px;
+          padding: 12px;
+          box-shadow: 0 3px 10px rgba(24, 49, 75, 0.05);
+          transition: box-shadow .2s, transform .2s, border-color .2s;
+        }
+
+        .exec-org-card.occupied:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 8px 18px rgba(24, 49, 75, 0.1);
+          border-color: #aebdcb;
+        }
+
+        .exec-org-card.vacant {
+          border-style: dashed;
+          border-top-style: solid;
+          background: #fafbfc;
+        }
+
+        .exec-org-card-top {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 6px;
+          margin-bottom: 11px;
+          min-width: 0;
+        }
+
+        .exec-org-category {
+          color: var(--exec-node-color, #526477);
+          font-size: 8px;
+          font-weight: 800;
+          letter-spacing: .65px;
+          text-transform: uppercase;
+          overflow-wrap: anywhere;
+        }
+
+        .exec-org-status {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          font-size: 8px;
+          font-weight: 700;
+          white-space: nowrap;
+          flex-shrink: 0;
+        }
+
+        .exec-org-status.active { color: #4f7564; }
+        .exec-org-status.active > span {
+          width: 6px; height: 6px; border-radius: 50%; background: #608674;
+        }
+
+        .exec-org-status.vacant {
+          color: #9a8054;
+          background: #f6f0e4;
+          padding: 4px 6px;
+          border-radius: 3px;
+        }
+
+        .exec-org-person {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          min-width: 0;
+        }
+
+        .exec-org-avatar {
+          width: 46px; height: 46px;
+          flex: 0 0 auto;
+          display: grid;
+          place-items: center;
+          border-radius: 4px;
+          background: var(--exec-node-light, #edf1f5);
+          color: var(--exec-node-color, #526477);
+          font-size: 14px;
+          font-weight: 750;
+          overflow: hidden;
+        }
+
+        .exec-org-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+        .exec-org-person-info { min-width: 0; flex: 1; }
+        .exec-org-person-info h4 {
+          margin: 0 0 4px;
+          font-size: 12px;
+          font-weight: 750;
+          color: #2c4158;
+          line-height: 1.35;
+          overflow-wrap: anywhere;
+        }
+        .exec-org-person-info p {
+          margin: 0;
+          font-size: 10px;
+          color: #52667c;
+          font-weight: 600;
+          line-height: 1.5;
+          overflow-wrap: anywhere;
+        }
+        .exec-org-level {
+          display: inline-block;
+          margin-top: 5px;
+          font-size: 8px;
+          color: #94a0ad;
+        }
+
+        .exec-org-desc {
+          margin: 10px 0 0;
+          padding-top: 9px;
+          border-top: 1px solid #edf0f3;
+          font-size: 9px;
+          line-height: 1.55;
+          color: #8290a0;
+          overflow-wrap: anywhere;
+        }
+
+        .exec-org-footer {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          margin-top: 11px;
+          padding-top: 9px;
+          border-top: 1px solid #edf0f3;
+        }
+        .exec-org-footer.vacant-footer {
+          color: #9b8868;
+          font-size: 9px;
+        }
+
+        .exec-org-action {
+          width: 28px; height: 28px;
+          display: inline-grid;
+          place-items: center;
+          border: 1px solid #e3e8ee;
+          background: #fff;
+          color: #587087;
+          border-radius: 4px;
+          text-decoration: none;
+        }
+        .exec-org-action:hover { background: #edf2f7; color: #173f68; }
+        .exec-org-action.whatsapp { color: #547b69; }
+        .exec-org-action.whatsapp:hover { background: #edf4ef; color: #3f6c55; }
+
+        /* connectors */
+        .exec-org-children {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          width: 100%;
+        }
+        .exec-org-line-down {
+          width: 1px; height: 24px; background: #aab8c6;
+        }
+        .exec-org-children-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+          justify-items: center;
+          align-items: start;
+          gap: 26px 16px;
+          width: 100%;
+          padding-top: 20px;
+          position: relative;
+        }
+        .exec-org-children-grid::before {
+          content: "";
+          position: absolute;
+          top: 0; left: 12%; right: 12%;
+          height: 1px;
+          background: #aab8c6;
+        }
+        .exec-org-child {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          width: 100%;
+          min-width: 0;
+        }
+        .exec-org-line-up {
+          width: 1px; height: 20px;
+          background: #aab8c6;
+          position: absolute;
+          top: -20px;
+        }
+
+        @media (max-width: 600px) {
+          .exec-org-children {
+            align-items: stretch;
+            padding-left: 12px;
+            border-left: 1px solid #b5c1cd;
+          }
+          .exec-org-line-down { align-self: center; height: 16px; }
+          .exec-org-children-grid {
+            grid-template-columns: minmax(0, 1fr);
+            padding-top: 0;
+          }
+          .exec-org-children-grid::before { display: none; }
+          .exec-org-child { padding-left: 12px; align-items: stretch; }
+          .exec-org-child::before {
+            content: "";
+            position: absolute;
+            left: -12px; top: 24px;
+            width: 24px; height: 1px;
+            background: #b5c1cd;
+          }
+          .exec-org-line-up { display: none; }
+        }
+
         .exec-tree {
           border-top: 1px solid #edf0f4;
         }
@@ -3544,8 +3966,9 @@ export default function AdminExecutivePage() {
         </div>
       ) : (
         <div className={refreshing ? "exec-refreshing" : ""}>
-          {activeTab === "overview" && renderOverview()}
           {activeTab === "structure" && renderStructure()}
+          {activeTab === "overview" && renderOverview()}
+          {activeTab === "org-chart" && renderOrgChart()}
           {activeTab === "appointments" && renderAppointments()}
           {activeTab === "members" && renderMembers()}
           {activeTab === "insights" && renderInsights()}
