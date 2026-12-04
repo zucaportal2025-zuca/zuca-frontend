@@ -225,13 +225,40 @@ export default function MassPrograms() {
   const token = localStorage.getItem("token");
   const user = JSON.parse(localStorage.getItem("user") || "null");
 
-  useEffect(() => {
+   useEffect(() => {
     const stored = JSON.parse(localStorage.getItem("user") || "null");
     if (!stored) return;
     const c = stored.coverImage;
     setCover(c ? (c.startsWith("http") ? c : `${BASE_URL}/${c}`) : null);
     setTheme(stored.profileTheme || localStorage.getItem("profileTheme") || "navy");
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("program");
+    if (!id) return;
+
+    const tryOpen = () => {
+      const list = PROGRAMS_CACHE || programs;
+      const found = list.find((p) => p.id === id);
+      if (found) {
+        setActiveProgram(found);
+        setView("program");
+      }
+    };
+
+    if (PROGRAMS_CACHE) tryOpen();
+    else {
+      const t = setInterval(() => {
+        if (PROGRAMS_CACHE) {
+          clearInterval(t);
+          tryOpen();
+        }
+      }, 200);
+      setTimeout(() => clearInterval(t), 8000);
+    }
+  }, [programs]);
 
   /* ---------- fetch (uses cache, silent refresh) ---------- */
   const fetchPrograms = useCallback(async () => {
@@ -264,14 +291,16 @@ export default function MassPrograms() {
   }, [songNotes]);
 
   /* ---------- navigation ---------- */
-  const openProgram = (p) => {
+   const openProgram = (p) => {
     setActiveProgram(p);
     setView("program");
+    window.history.replaceState(null, "", `/mass-programs?program=${p.id}`);
     window.scrollTo({ top: 0, behavior: "instant" });
   };
   const closeProgram = () => {
     setView("index");
     setActiveProgram(null);
+    window.history.replaceState(null, "", "/mass-programs");
     window.scrollTo({ top: 0, behavior: "instant" });
   };
 
