@@ -1,15 +1,21 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import BASE_URL from '../../api';
-import { Search, Download, Calendar, RefreshCw } from 'lucide-react';
+import { Search, Download, Calendar, RefreshCw, ArrowLeft, Share2, X, MessageCircle } from 'lucide-react';
 
 export default function AdminSemesterReports() {
+  const navigate = useNavigate();
   const [semesters, setSemesters] = useState([]);
   const [selectedSemester, setSelectedSemester] = useState('');
   const [users, setUsers] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
+  
   const [downloadingId, setDownloadingId] = useState(null);
+  const [sharingUser, setSharingUser] = useState(null);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareCaption, setShareCaption] = useState('');
 
   const getHeaders = () => {
     let token = localStorage.getItem('token');
@@ -19,36 +25,25 @@ export default function AdminSemesterReports() {
     return { Authorization: `Bearer ${token}` };
   };
 
-  // Load Semesters
   useEffect(() => {
     const fetchSemesters = async () => {
       try {
         const res = await axios.get(`${BASE_URL}/api/semesters/all`, { headers: getHeaders() });
         setSemesters(res.data.semesters || []);
-        if (res.data.currentSemesterId) {
-          setSelectedSemester(res.data.currentSemesterId);
-        }
-      } catch (err) {
-        console.error("Error fetching semesters:", err);
-      }
+        if (res.data.currentSemesterId) setSelectedSemester(res.data.currentSemesterId);
+      } catch (err) { console.error(err); }
     };
     fetchSemesters();
   }, []);
 
-  // Load Users (Using the endpoint from UsersPage.jsx)
   useEffect(() => {
     const fetchUsers = async () => {
       setLoading(true);
       try {
-        // This is the exact same endpoint used in UsersPage.jsx
         const res = await axios.get(`${BASE_URL}/api/users`, { headers: getHeaders() });
-        // UsersPage expects the response to be an array directly
         setUsers(Array.isArray(res.data) ? res.data : (res.data.users || []));
-      } catch (err) {
-        console.error("Error fetching users:", err);
-      } finally {
-        setLoading(false);
-      }
+      } catch (err) { console.error(err); } 
+      finally { setLoading(false); }
     };
     fetchUsers();
   }, []);
@@ -56,40 +51,81 @@ export default function AdminSemesterReports() {
   const handleDownload = async (user) => {
     if (!selectedSemester) return alert("Please select a semester first.");
     setDownloadingId(user.id);
-
     try {
       const response = await axios.get(
         `${BASE_URL}/api/semesters/${selectedSemester}/report/${user.id}/download`,
-        {
-          headers: getHeaders(),
-          responseType: 'blob',
-        }
+        { headers: getHeaders(), responseType: 'blob' }
       );
-
-      // Construct the exact filename manually (By-Passes any backend weirdness)
       const safeName = (user.fullName || 'Member').trim().replace(/[^a-zA-Z0-9\s]/g, '').replace(/\s+/g, ' ');
       const safeSemester = (semesters.find(s => s.id === selectedSemester)?.title || 'Semester').trim().replace(/[^a-zA-Z0-9\s]/g, '').replace(/-/g, '').replace(/\s+/g, ' ');
-      const fileName = `${safeName} ${safeSemester} Report.pdf`;
-
+      
       const blob = new Blob([response.data], { type: 'application/pdf' });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = fileName;
+      link.download = `${safeName} ${safeSemester} Report.pdf`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-
     } catch (err) {
-      console.error("Download failed:", err);
-      alert("Failed to download report. Make sure the user has attendance data for this semester.");
-    } finally {
-      setDownloadingId(null);
-    }
+      alert("Failed to download report.");
+    } finally { setDownloadingId(null); }
   };
 
-  // Filter users by search
+  const openShareModal = async (user) => {
+    if (!selectedSemester) return alert("Please select a semester first.");
+    setSharingUser(user);
+    setShareLoading(true);
+    setShareCaption('Generating message...');
+    try {
+      const res = await axios.get(`${BASE_URL}/api/semesters/${selectedSemester}/report/${user.id}`, { headers: getHeaders() });
+      const reportData = res.data.report;
+      const stats = reportData.stats;
+      const meetings = reportData.meetings || [];
+      const firstName = (user.fullName || 'Member').split(' ')[0];
+      const semesterTitle = semesters.find(s => s.id === selectedSemester)?.title || 'Semester';
+
+      let greeting = `Hello *${firstName}*, `;
+      if (stats.attendanceRate >= 80) greeting += `you have done an excellent job this semester.\n\n`;
+      else if (stats.attendanceRate >= 60) greeting += `great effort this semester. Keep it up.\n\n`;
+      else greeting += `we hope you are doing well. Here is your update.\n\n`;
+
+      let text = greeting;
+      text += `Your attendance record for *${semesterTitle}* is ready.\n\n`;
+      text += `You attended *${stats.attendedMeetings}* out of *${stats.totalMeetings}* meetings, giving you an overall rate of *${stats.attendanceRate}%*.\n\n`;
+
+      const attendedMeetings = meetings.filter(m => m.status === 'Attended');
+      if (attendedMeetings.length > 0) {
+        text += `Here are your last 5 check-ins:\n`;
+        attendedMeetings.slice(0, 5).forEach(entry => {
+          const dateStr = entry.date ? new Date(entry.date).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' }) : 'N/A';
+          text += `- ${dateStr}: ${entry.title}\n`;
+        });
+        if (attendedMeetings.length > 5) text += `\n...and ${attendedMeetings.length - 5} more in the attached report.\n`;
+      } else {
+        text += `You do not have any attendance recorded for this semester yet.\n`;
+      }
+      setShareCaption(text);
+    } catch (err) {
+      setShareCaption("Failed to load user stats.");
+    } finally { setShareLoading(false); }
+  };
+
+  const executeShare = (platform) => {
+    if (!sharingUser) return;
+    const encodedText = encodeURIComponent(shareCaption);
+    const phone = sharingUser.phone ? sharingUser.phone.replace(/\D/g, '') : '';
+    
+    if (platform === 'whatsapp') {
+      window.open(phone ? `https://wa.me/${phone}?text=${encodedText}` : `https://wa.me/?text=${encodedText}`, '_blank');
+    } else if (platform === 'copy') {
+      navigator.clipboard.writeText(shareCaption);
+      alert("Caption copied to clipboard!");
+    }
+    setSharingUser(null);
+  };
+
   const filteredUsers = users.filter(u => 
     (u.fullName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
     (u.membership_number || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -97,306 +133,341 @@ export default function AdminSemesterReports() {
   );
 
   return (
-    <div className="admin-semester-reports">
-      <div className="reports-header">
-        <h1>Semester Reports</h1>
-        <p>Download personalized attendance certificates for any member.</p>
+    <div className="admin-reports-page">
+      
+      {/* HEADER SECTION */}
+      <div className="page-header">
+        <button className="back-btn" onClick={() => navigate(-1)}>
+          <ArrowLeft size={18} /> Back
+        </button>
+        <div className="header-text">
+          <h1>Semester Reports</h1>
+          <p>Download and share official attendance certificates with members.</p>
+        </div>
       </div>
 
-      {/* Filter Bar */}
-      <div className="reports-filters">
+      {/* FILTER SECTION */}
+      <div className="filter-card">
         <div className="filter-group">
-          <label>Select Semester</label>
-          <div className="input-with-icon">
+          <label>Academic Semester</label>
+          <div className="input-wrapper">
             <Calendar className="input-icon" size={18} />
-            <select 
-              value={selectedSemester} 
-              onChange={(e) => setSelectedSemester(e.target.value)}
-            >
-              <option value="">-- Choose Semester --</option>
+            <select value={selectedSemester} onChange={(e) => setSelectedSemester(e.target.value)}>
+              <option value="">-- Select Semester --</option>
               {semesters.map(s => (
                 <option key={s.id} value={s.id}>{s.title} {s.isCurrent ? '(Current)' : ''}</option>
               ))}
             </select>
           </div>
         </div>
-
         <div className="filter-group">
-          <label>Search Member</label>
-          <div className="input-with-icon">
+          <label>Find Member</label>
+          <div className="input-wrapper">
             <Search className="input-icon" size={18} />
             <input 
               type="text" 
-              placeholder="Search by name, phone, or membership number..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search by name, phone, or membership no..." 
+              value={searchTerm} 
+              onChange={(e) => setSearchTerm(e.target.value)} 
             />
           </div>
         </div>
       </div>
 
-      {/* Users Table */}
-      <div className="reports-table-container">
+      {/* TABLE SECTION */}
+      <div className="table-card">
         {loading ? (
-          <div className="reports-loading">Loading members...</div>
+          <div className="state-message">Loading members...</div>
         ) : filteredUsers.length === 0 ? (
-          <div className="reports-empty">No members found.</div>
+          <div className="state-message">No members found matching your search.</div>
         ) : (
-          <table className="reports-table">
-            <thead>
-              <tr>
-                <th>Member</th>
-                <th>Phone</th>
-                <th>Membership No.</th>
-                <th className="text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredUsers.map(user => (
-                <tr key={user.id}>
-                  <td>
-                    <div className="member-cell">
-                      <div className="member-avatar">
-                        {user.profileImage ? (
-                          <img 
-                            src={user.profileImage.startsWith("http") ? user.profileImage : `${BASE_URL}/${user.profileImage}`} 
-                            alt="avatar" 
-                          />
-                        ) : (
-                          (user.fullName || 'M').charAt(0).toUpperCase()
-                        )}
-                      </div>
-                      <span className="member-name">{user.fullName}</span>
-                    </div>
-                  </td>
-                  <td>{user.phone || 'N/A'}</td>
-                  <td>{user.membership_number || 'N/A'}</td>
-                  <td className="text-right">
-                    <button
-                      onClick={() => handleDownload(user)}
-                      disabled={downloadingId === user.id || !selectedSemester}
-                      className="download-btn"
-                    >
-                      {downloadingId === user.id ? (
-                        <RefreshCw size={16} className="spinning" />
-                      ) : (
-                        <Download size={16} />
-                      )}
-                      {downloadingId === user.id ? 'Downloading...' : 'Download PDF'}
-                    </button>
-                  </td>
+          <div className="table-responsive">
+            <table className="official-table">
+              <thead>
+                <tr>
+                  <th className="col-num">#</th>
+                  <th>Member</th>
+                  <th>Phone</th>
+                  <th>Membership No.</th>
+                  <th className="text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {filteredUsers.map((user, index) => (
+                  <tr key={user.id}>
+                    <td className="col-num">{index + 1}</td>
+                    <td>
+                      <div className="member-profile">
+                        <div className="avatar">
+                          {user.profileImage ? (
+                            <img src={user.profileImage.startsWith("http") ? user.profileImage : `${BASE_URL}/${user.profileImage}`} alt="avatar" />
+                          ) : (
+                            (user.fullName || 'M').charAt(0).toUpperCase()
+                          )}
+                        </div>
+                        <div className="member-details">
+                          <span className="name">{user.fullName}</span>
+                          <span className="email">{user.email || 'No email provided'}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="text-muted">{user.phone || 'N/A'}</td>
+                    <td><span className="badge-id">{user.membership_number || 'N/A'}</span></td>
+                    <td className="text-right">
+                      <div className="action-buttons">
+                        <button className="btn-share" onClick={() => openShareModal(user)} title="Share via WhatsApp">
+                          <Share2 size={16} /> <span>Share</span>
+                        </button>
+                        <button className="btn-download" onClick={() => handleDownload(user)} disabled={downloadingId === user.id || !selectedSemester}>
+                          {downloadingId === user.id ? <RefreshCw size={16} className="spin" /> : <Download size={16} />}
+                          <span>{downloadingId === user.id ? 'Wait...' : 'PDF'}</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
+      {/* SHARE MODAL */}
+      {sharingUser && (
+        <div className="modal-overlay" onClick={() => setSharingUser(null)}>
+          <div className="modal-box" onClick={e => e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>Share Report</h3>
+              <button className="btn-close" onClick={() => setSharingUser(null)}><X size={20} /></button>
+            </div>
+            <div className="modal-content">
+              {shareLoading ? (
+                <div className="loading-state">Generating message...</div>
+              ) : (
+                <>
+                  <label className="preview-label">Message Preview</label>
+                  <textarea className="preview-textarea" value={shareCaption} onChange={(e) => setShareCaption(e.target.value)} rows={8} />
+                  <div className="share-buttons">
+                    <button className="btn-wa" onClick={() => executeShare('whatsapp')}><MessageCircle size={18} /> WhatsApp</button>
+                    <button className="btn-copy" onClick={() => executeShare('copy')}>Copy Text</button>
+                  </div>
+                  <p className="modal-note">Note: WhatsApp will open with the message pre-filled. Please attach the downloaded PDF manually.</p>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STYLES */}
       <style>{`
-        .admin-semester-reports {
+        .admin-reports-page {
           padding: 24px;
-          background: #f5f5f5;
+          background: #f8fafc;
           min-height: 100vh;
-          font-family: inherit;
+          margin-bottom: 70px;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+          color: #1e293b;
         }
 
-        .reports-header {
-          margin-bottom: 24px;
-        }
-
-        .reports-header h1 {
-          font-size: 24px;
-          font-weight: 700;
-          color: #1a1a1a;
-          margin: 0 0 8px 0;
-        }
-
-        .reports-header p {
-          color: #666;
-          font-size: 14px;
-          margin: 0;
-        }
-
-        /* Filters */
-        .reports-filters {
+        /* HEADER */
+        .page-header {
           display: flex;
+          align-items: flex-start;
           gap: 16px;
           margin-bottom: 24px;
-          background: white;
-          padding: 16px;
-          border-radius: 12px;
-          border: 1px solid #e0e0e0;
-          flex-wrap: wrap;
         }
-
-        .filter-group {
-          flex: 1;
-          min-width: 250px;
-        }
-
-        .filter-group label {
-          display: block;
-          font-size: 12px;
-          font-weight: 600;
-          color: #666;
-          margin-bottom: 6px;
-        }
-
-        .input-with-icon {
-          position: relative;
+        .back-btn {
           display: flex;
           align-items: center;
-        }
-
-        .input-icon {
-          position: absolute;
-          left: 12px;
-          color: #9ca3af;
-          pointer-events: none;
-        }
-
-        .input-with-icon select,
-        .input-with-icon input {
-          width: 100%;
-          padding: 10px 12px 10px 40px;
-          border: 1px solid #d1d5db;
-          border-radius: 8px;
-          font-size: 14px;
-          color: #1a1a1a;
+          gap: 6px;
+          padding: 8px 14px;
           background: white;
-          outline: none;
-          transition: border-color 0.2s;
-        }
-
-        .input-with-icon select:focus,
-        .input-with-icon input:focus {
-          border-color: #1a1a1a;
-        }
-
-        /* Table */
-        .reports-table-container {
-          background: white;
-          border-radius: 12px;
-          border: 1px solid #e0e0e0;
-          overflow: hidden;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-        }
-
-        .reports-loading,
-        .reports-empty {
-          padding: 40px;
-          text-align: center;
-          color: #666;
-          font-size: 14px;
-        }
-
-        .reports-table {
-          width: 100%;
-          border-collapse: collapse;
-        }
-
-        .reports-table th {
-          background: #f9fafb;
-          padding: 16px;
-          text-align: left;
-          font-size: 12px;
-          font-weight: 600;
-          color: #6b7280;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-          border-bottom: 1px solid #e5e7eb;
-        }
-
-        .reports-table td {
-          padding: 16px;
-          border-bottom: 1px solid #f3f4f6;
-          color: #374151;
-          font-size: 14px;
-        }
-
-        .reports-table tr:hover {
-          background: #f9fafb;
-        }
-
-        .member-cell {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-        }
-
-        .member-avatar {
-          width: 36px;
-          height: 36px;
-          border-radius: 50%;
-          background: #e0f2fe;
-          color: #0284c7;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-weight: 700;
-          font-size: 14px;
-          overflow: hidden;
-        }
-
-        .member-avatar img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-        }
-
-        .member-name {
-          font-weight: 600;
-          color: #1f2937;
-        }
-
-        .text-right {
-          text-align: right;
-        }
-
-        .download-btn {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          padding: 8px 16px;
-          background: #eff6ff;
-          color: #2563eb;
-          border: none;
+          border: 1px solid #e2e8f0;
           border-radius: 8px;
           font-size: 13px;
           font-weight: 600;
+          color: #475569;
           cursor: pointer;
-          transition: all 0.2s;
+          transition: 0.2s;
+          margin-top: 4px;
+          box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+        .back-btn:hover { background: #f8fafc; color: #0f172a; }
+        .header-text h1 { font-size: 24px; font-weight: 700; margin: 0 0 6px 0; color: #0f172a; }
+        .header-text p { font-size: 14px; color: #64748b; margin: 0; }
+
+        /* FILTERS */
+        .filter-card {
+          display: flex;
+          gap: 16px;
+          background: white;
+          padding: 16px;
+          border-radius: 12px;
+          border: 1px solid #e2e8f0;
+          margin-bottom: 24px;
+          box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+        }
+        .filter-group { flex: 1; min-width: 240px; }
+        .filter-group label { display: block; font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .input-wrapper { position: relative; display: flex; align-items: center; }
+        .input-icon { position: absolute; left: 12px; color: #94a3b8; pointer-events: none; }
+        .input-wrapper select, .input-wrapper input {
+          width: 100%;
+          padding: 10px 12px 10px 38px;
+          border: 1px solid #cbd5e1;
+          border-radius: 8px;
+          font-size: 14px;
+          color: #0f172a;
+          background: #f8fafc;
+          outline: none;
+          transition: 0.2s;
+          box-sizing: border-box;
+        }
+        .input-wrapper select:focus, .input-wrapper input:focus {
+          background: white;
+          border-color: #3b82f6;
+          box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
         }
 
-        .download-btn:hover:not(:disabled) {
-          background: #dbeafe;
+        /* TABLE CARD */
+        .table-card {
+          background: white;
+          border-radius: 12px;
+          border: 1px solid #e2e8f0;
+          overflow: hidden;
+          box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03);
+        }
+        .state-message { padding: 40px; text-align: center; color: #64748b; font-size: 14px; }
+        .table-responsive { width: 100%; overflow-x: auto; }
+
+        /* OFFICIAL TABLE DESIGN (With Full Grid Lines) */
+        .official-table {
+          width: 100%;
+          border-collapse: collapse;
+          min-width: 750px;
+          border: 1px solid #cbd5e1; /* Outer Border */
+        }
+        .official-table th {
+          background: #f1f5f9;
+          padding: 14px 16px;
+          text-align: left;
+          font-size: 11px;
+          font-weight: 700;
+          color: #475569;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+          border: 1px solid #cbd5e1; /* Vertical and horizontal lines for header */
+          white-space: nowrap;
+        }
+        .official-table td {
+          padding: 16px;
+          border: 1px solid #cbd5e1; /* Vertical and horizontal lines for cells */
+          font-size: 14px;
+          vertical-align: middle;
+          white-space: nowrap;
+        }
+        .official-table tr:hover { background: #f8fafc; }
+        .official-table tr:last-child td { border-bottom: 1px solid #cbd5e1; }
+
+        .col-num { font-weight: 600; color: #94a3b8; width: 50px; text-align: center; }
+
+        /* MEMBER PROFILE CELL */
+        .member-profile { display: flex; align-items: center; gap: 12px; }
+        .avatar {
+          width: 38px; height: 38px; border-radius: 50%;
+          background: #e0f2fe; color: #0284c7;
+          display: flex; align-items: center; justify-content: center;
+          font-weight: 700; font-size: 14px;
+          overflow: hidden; flex-shrink: 0;
+          border: 2px solid #f8fafc;
+          box-shadow: 0 0 0 1px #e2e8f0;
+        }
+        .avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .member-details { display: flex; flex-direction: column; gap: 2px; }
+        .member-details .name { font-weight: 600; color: #0f172a; font-size: 14px; }
+        .member-details .email { font-size: 12px; color: #64748b; }
+
+        .text-muted { color: #64748b; font-family: monospace; font-size: 13px; }
+        .badge-id {
+          display: inline-block; padding: 4px 8px;
+          background: #f1f5f9; color: #334155;
+          border-radius: 6px; font-size: 12px; font-weight: 600;
+          font-family: monospace;
         }
 
-        .download-btn:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
+        /* ACTION BUTTONS */
+        .action-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+        .text-right { text-align: right; }
 
-        .spinning {
-          animation: spin 1s linear infinite;
+        .btn-share, .btn-download {
+          display: inline-flex; align-items: center; gap: 6px;
+          padding: 8px 12px; border-radius: 8px;
+          font-size: 13px; font-weight: 600;
+          cursor: pointer; transition: 0.2s; border: 1px solid transparent;
         }
-
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
+        .btn-share {
+          background: white; color: #059669; border-color: #a7f3d0;
         }
+        .btn-share:hover { background: #ecfdf5; border-color: #059669; }
+        
+        .btn-download {
+          background: #2563eb; color: white;
+        }
+        .btn-download:hover:not(:disabled) { background: #1d4ed8; }
+        .btn-download:disabled { opacity: 0.6; cursor: not-allowed; }
 
+        .spin { animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* MODAL */
+        .modal-overlay {
+          position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6);
+          backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center;
+          z-index: 1000; padding: 16px;
+        }
+        .modal-box {
+          background: white; border-radius: 16px; width: 100%; max-width: 520px;
+          overflow: hidden; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);
+        }
+        .modal-head {
+          display: flex; justify-content: space-between; align-items: center;
+          padding: 20px 24px; border-bottom: 1px solid #e2e8f0;
+        }
+        .modal-head h3 { margin: 0; font-size: 16px; font-weight: 700; color: #0f172a; }
+        .btn-close { background: none; border: none; cursor: pointer; color: #94a3b8; transition: 0.2s; }
+        .btn-close:hover { color: #ef4444; }
+        .modal-content { padding: 24px; }
+        .preview-label { display: block; font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 8px; }
+        .preview-textarea {
+          width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px;
+          font-size: 13px; line-height: 1.6; font-family: inherit; resize: vertical;
+          background: #f8fafc; color: #0f172a; box-sizing: border-box; outline: none;
+        }
+        .preview-textarea:focus { background: white; border-color: #3b82f6; }
+        .share-buttons { display: flex; gap: 10px; margin-top: 16px; }
+        .btn-wa {
+          flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+          padding: 12px; background: #25D366; color: white; border: none;
+          border-radius: 8px; font-weight: 600; cursor: pointer; transition: 0.2s;
+        }
+        .btn-wa:hover { background: #1da851; }
+        .btn-copy {
+          flex: 1; padding: 12px; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1;
+          border-radius: 8px; font-weight: 600; cursor: pointer; transition: 0.2s;
+        }
+        .btn-copy:hover { background: #e2e8f0; color: #0f172a; }
+        .modal-note { margin-top: 16px; font-size: 11px; color: #94a3b8; line-height: 1.5; text-align: center; }
+        .loading-state { padding: 30px; text-align: center; color: #64748b; font-size: 14px; }
+
+        /* MOBILE */
         @media (max-width: 768px) {
-          .reports-filters {
-            flex-direction: column;
-          }
-          .filter-group {
-            min-width: 100%;
-          }
-          .reports-table th:nth-child(2),
-          .reports-table td:nth-child(2) {
-            display: none; /* Hide phone on mobile */
-          }
+          .admin-reports-page { padding: 16px; }
+          .page-header { flex-direction: column; gap: 12px; }
+          .filter-card { flex-direction: column; gap: 12px; padding: 12px; }
+          .filter-group { min-width: 100%; }
+          .btn-share span, .btn-download span { display: none; } /* Hide text on mobile, keep icons */
+          .btn-share, .btn-download { padding: 10px; }
         }
       `}</style>
     </div>

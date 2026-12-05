@@ -590,13 +590,14 @@ export default function AdminAttendance() {
 
       <div className="tabs">
         <button className={`tab ${activeTab === 'sheets' ? 'active' : ''}`} onClick={() => setActiveTab('sheets')}><FaClipboard /> Sheets</button>
+         <button className="tab" onClick={() => navigate(`${basePath}/semester-reports`)}>
+          <FileText size={16} /> Semester Reports
+        </button>
         <button className={`tab ${activeTab === 'entries' ? 'active' : ''}`} onClick={() => setActiveTab('entries')}><FaUsers /> All Entries</button>
         <button className={`tab ${activeTab === 'stats' ? 'active' : ''}`} onClick={() => navigate('/admin/attendance/overview')}><FaUsers /> Attendance Overview</button>
         
-        {/* NEW TAB ADDED HERE */}
-        <button className="tab" onClick={() => navigate(`${basePath}/semester-reports`)}>
-          <FileText size={16} /> Semester Reports
-        </button>
+       
+       
       </div>
 
       {activeTab === 'sheets' && (
@@ -838,8 +839,38 @@ export default function AdminAttendance() {
         .stat-value { font-size: 24px; font-weight: 700; color: #1a1a1a; }
         .stat-label { font-size: 12px; color: #666; }
         .create-btn { background: #1a1a1a; color: white; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; }
-        .tabs { display: flex; gap: 8px; margin-bottom: 24px; border-bottom: 1px solid #e0e0e0; }
-        .tab { padding: 10px 20px; background: none; border: none; cursor: pointer; font-size: 14px; color: #666; border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 6px; }
+        .tabs { 
+  display: flex; 
+  gap: 8px; 
+  margin-bottom: 24px; 
+  border-bottom: 1px solid #e0e0e0; 
+  overflow-x: auto; 
+  overflow-y: hidden;
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 1px; /* Prevents cutting off the active border */
+}
+/* Hide scrollbar for a cleaner look */
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tabs {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+        .tab { 
+  padding: 10px 20px; 
+  background: none; 
+  border: none; 
+  cursor: pointer; 
+  font-size: 14px; 
+  color: #666; 
+  border-bottom: 2px solid transparent; 
+  display: flex; 
+  align-items: center; 
+  gap: 6px; 
+  flex-shrink: 0; /* Prevents tabs from squishing on mobile */
+}
         .tab.active { color: #1a1a1a; border-bottom-color: #1a1a1a; }
         .section { margin-bottom: 32px; }
         .section h2 { font-size: 18px; margin-bottom: 16px; color: #1a1a1a; display: flex; align-items: center; gap: 8px; }
