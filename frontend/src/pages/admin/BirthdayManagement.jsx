@@ -1,6 +1,7 @@
 // frontend/src/pages/admin/BirthdayManagement.jsx
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import axios from "axios";
+import Cropper from "react-easy-crop";
 import BASE_URL from "../../api";
 import {
   FiRefreshCw, FiCalendar, FiUser, FiCheck, FiX, FiClock,
@@ -16,69 +17,60 @@ import { FaWhatsapp } from "react-icons/fa";
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
-];
-
-const createBirthdayImage = (file) => {
+];const createBirthdayImage = (file, croppedAreaPixels) => {
   return new Promise((resolve, reject) => {
     const image = new Image();
     const objectUrl = URL.createObjectURL(file);
+
     image.onload = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        const canvasWidth = 1920;
-        const canvasHeight = 1080;
-        canvas.width = canvasWidth;
-        canvas.height = canvasHeight;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          URL.revokeObjectURL(objectUrl);
-          reject(new Error("Could not create image canvas."));
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+
+      if (!ctx) {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error("Could not create image canvas."));
+        return;
+      }
+
+      canvas.width = croppedAreaPixels.width;
+      canvas.height = croppedAreaPixels.height;
+
+      ctx.drawImage(
+        image,
+        croppedAreaPixels.x,
+        croppedAreaPixels.y,
+        croppedAreaPixels.width,
+        croppedAreaPixels.height,
+        0,
+        0,
+        croppedAreaPixels.width,
+        croppedAreaPixels.height
+      );
+
+      canvas.toBlob((blob) => {
+        URL.revokeObjectURL(objectUrl);
+
+        if (!blob) {
+          reject(new Error("Failed to crop image."));
           return;
         }
-        const sw = image.naturalWidth;
-        const sh = image.naturalHeight;
-        const bgScale = Math.max(canvasWidth / sw, canvasHeight / sh);
-        const bw = sw * bgScale;
-        const bh = sh * bgScale;
-        ctx.save();
-        ctx.filter = "blur(35px)";
-        ctx.drawImage(image, (canvasWidth - bw) / 2, (canvasHeight - bh) / 2, bw, bh);
-        ctx.restore();
-        ctx.fillStyle = "rgba(0, 0, 0, 0.12)";
-        ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-        const fgScale = Math.min(canvasWidth / sw, canvasHeight / sh);
-        const fw = sw * fgScale;
-        const fh = sh * fgScale;
-        ctx.drawImage(image, (canvasWidth - fw) / 2, (canvasHeight - fh) / 2, fw, fh);
-        canvas.toBlob(
-          (blob) => {
-            URL.revokeObjectURL(objectUrl);
-            if (!blob) {
-              reject(new Error("Failed to process image."));
-              return;
-            }
-            resolve(
-              new File([blob], "birthday-16x9.jpg", {
-                type: "image/jpeg",
-                lastModified: Date.now(),
-              })
-            );
-          },
-          "image/jpeg",
-          0.92
-        );
-      } catch (err) {
-        URL.revokeObjectURL(objectUrl);
-        reject(err);
-      }
+
+        resolve(new File([blob], "birthday-cropped.jpg", {
+          type: "image/jpeg",
+          lastModified: Date.now(),
+        }));
+      }, "image/jpeg", 0.95);
     };
+
     image.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      reject(new Error("Failed to load selected image."));
+      reject(new Error("Failed to load image."));
     };
+
     image.src = objectUrl;
   });
 };
+
 
 const getImageUrl = (image) => {
   if (!image) return null;
@@ -350,6 +342,12 @@ export default function BirthdayManagement() {
   const [addPhotoPreview, setAddPhotoPreview] = useState(null);
   const [loadingAllUsers, setLoadingAllUsers] = useState(false);
 
+  const [cropFile, setCropFile] = useState(null);
+const [cropImage, setCropImage] = useState(null);
+const [crop, setCrop] = useState({ x: 0, y: 0 });
+const [zoom, setZoom] = useState(1);
+const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
+
   const [whatsAppGroups, setWhatsAppGroups] = useState([]);
   const [selectedGroups, setSelectedGroups] = useState([]);
   const [loadingGroups, setLoadingGroups] = useState(false);
@@ -590,21 +588,64 @@ export default function BirthdayManagement() {
     setUserSearch("");
   };
 
-  const handleAddPhotoSelect = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = "";
-    if (!file.type.startsWith("image/")) return flashError("Please select a valid image file.");
-    if (file.size > 10 * 1024 * 1024) return flashError("Photo must be less than 10MB.");
-    try {
-      const processed = await createBirthdayImage(file);
-      setAddPhotoFile(processed);
-      setAddPhotoPreview(URL.createObjectURL(processed));
-    } catch (err) {
-      console.error(err);
-      flashError("Failed to process the photo.");
-    }
-  };
+ const handleAddPhotoSelect = (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+
+  e.target.value = "";
+
+  if (!file.type.startsWith("image/")) {
+    return flashError("Please select a valid image file.");
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    return flashError("Photo must be less than 10MB.");
+  }
+
+  const imageUrl = URL.createObjectURL(file);
+
+  setCropFile(file);
+  setCropImage(imageUrl);
+  setCrop({ x: 0, y: 0 });
+  setZoom(1);
+  setCroppedAreaPixels(null);
+};
+
+const onCropComplete = useCallback((_, croppedAreaPixels) => {
+  setCroppedAreaPixels(croppedAreaPixels);
+}, []);
+
+const handleApplyCrop = async () => {
+  if (!cropFile || !croppedAreaPixels) {
+    return flashError("Please select an area to crop.");
+  }
+
+  try {
+    const processed = await createBirthdayImage(cropFile, croppedAreaPixels);
+
+    setAddPhotoFile(processed);
+    setAddPhotoPreview(URL.createObjectURL(processed));
+
+    if (cropImage) URL.revokeObjectURL(cropImage);
+
+    setCropImage(null);
+    setCropFile(null);
+    setCroppedAreaPixels(null);
+  } catch (err) {
+    console.error(err);
+    flashError("Failed to crop the photo.");
+  }
+};
+
+const handleCancelCrop = () => {
+  if (cropImage) URL.revokeObjectURL(cropImage);
+
+  setCropImage(null);
+  setCropFile(null);
+  setCroppedAreaPixels(null);
+  setCrop({ x: 0, y: 0 });
+  setZoom(1);
+};
 
   const handleRemovePhoto = () => {
     setAddPhotoFile(null);
@@ -642,7 +683,7 @@ export default function BirthdayManagement() {
 
       if (addPhotoFile) {
         const fd = new FormData();
-        fd.append("photo", addPhotoFile, "birthday-16x9.jpg");
+        fd.append("photo", addPhotoFile, addPhotoFile.name || "birthday-cropped.jpg");
         const uploadRes = await axios.post(
           `${BASE_URL}/api/birthday/admin/upload-photo/${selectedUser.id}`,
           fd,
@@ -1498,7 +1539,7 @@ export default function BirthdayManagement() {
                     {addPhotoPreview ? (
                       <div className="bd-photo-preview">
                         <img src={addPhotoPreview} alt="Birthday" />
-                        <div className="bd-photo-overlay">16:9 birthday image</div>
+                       <div className="bd-photo-overlay">16:9 cropped photo</div>
                         <div className="bd-photo-actions">
                           <label className="bd-btn bd-btn-sm bd-btn-primary">
                             <FiUpload size={12} /> Change
@@ -1524,8 +1565,8 @@ export default function BirthdayManagement() {
                       <label className="bd-upload">
                         <FiCamera size={28} />
                         <strong>Upload birthday photo</strong>
-                        <span>Portrait or landscape supported</span>
-                        <span className="bd-upload-note">Automatically converted to 16:9</span>
+                       <span>Choose a photo from your device</span>
+<span className="bd-upload-note">You will crop it manually to fit the 16:9 frame</span>
                         <span className="bd-upload-formats">PNG, JPG, WEBP — Max 10MB</span>
                         <input
                           type="file"
@@ -1639,6 +1680,71 @@ export default function BirthdayManagement() {
           </div>
         </div>
       )}
+
+
+      {cropImage && (
+  <div className="bd-modal-overlay bd-crop-overlay">
+    <div className="bd-crop-modal">
+      <div className="bd-modal-header">
+        <div>
+          <h2>Crop birthday photo</h2>
+          <p className="bd-modal-sub">
+            Adjust the image to fit the 16:9 birthday advert.
+          </p>
+        </div>
+        <button
+          className="bd-modal-close"
+          onClick={handleCancelCrop}
+          type="button"
+        >
+          <FiX size={18} />
+        </button>
+      </div>
+
+      <div className="bd-crop-area">
+        <Cropper
+          image={cropImage}
+          crop={crop}
+          zoom={zoom}
+         aspect={undefined}
+          onCropChange={setCrop}
+          onZoomChange={setZoom}
+          onCropComplete={onCropComplete}
+        />
+      </div>
+
+      <div className="bd-crop-controls">
+        <label htmlFor="birthday-crop-zoom">Zoom</label>
+        <input
+          id="birthday-crop-zoom"
+          type="range"
+          min={1}
+          max={3}
+          step={0.1}
+          value={zoom}
+          onChange={(e) => setZoom(Number(e.target.value))}
+        />
+      </div>
+
+      <div className="bd-modal-footer">
+        <button
+          className="bd-btn"
+          type="button"
+          onClick={handleCancelCrop}
+        >
+          Cancel
+        </button>
+        <button
+          className="bd-btn bd-btn-primary"
+          type="button"
+          onClick={handleApplyCrop}
+        >
+          Apply crop
+        </button>
+      </div>
+    </div>
+  </div>
+)}
 
       <style>{mainCSS}</style>
     </div>
@@ -2022,6 +2128,54 @@ const baseCSS = `
     display: flex; align-items: center; gap: 14px; padding: 12px 14px;
     background: #fafafa; border: 1px solid #f0f0f0; border-radius: 10px; flex-wrap: wrap;
   }
+      .bd-crop-overlay {
+    z-index: 10000;
+  }
+
+  .bd-crop-modal {
+    width: min(92vw, 680px);
+    max-height: 92vh;
+    background: #ffffff;
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+  }
+
+  .bd-crop-area {
+    position: relative;
+    width: 100%;
+    height: min(55vh, 420px);
+    min-height: 220px;
+    background: #171717;
+  }
+
+  .bd-crop-controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 22px;
+    font-size: 13px;
+    color: #525252;
+  }
+
+  .bd-crop-controls input {
+    flex: 1;
+    accent-color: #171717;
+    cursor: pointer;
+  }
+
+  @media (max-width: 600px) {
+    .bd-crop-modal {
+      width: 94vw;
+    }
+
+    .bd-crop-area {
+      height: 38vh;
+      min-height: 200px;
+    }
+  }
   .bd-selected-user-info { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
   .bd-back-btn {
     display: inline-flex; align-items: center; gap: 5px;
@@ -2178,6 +2332,8 @@ const skeletonCSS = `
   .bd-skeleton-pill { width: 100px; height: 22px; border-radius: 999px; }
   .bd-skeleton-btn-sm { width: 70px; height: 32px; border-radius: 8px; }
 `;
+
+
 
 const mainCSS = baseCSS;
 
