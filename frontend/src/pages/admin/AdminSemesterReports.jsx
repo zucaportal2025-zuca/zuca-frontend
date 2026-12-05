@@ -3,6 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import BASE_URL from '../../api';
 import { Search, Download, Calendar, RefreshCw, ArrowLeft, Share2, X, MessageCircle, Eye } from 'lucide-react';
+import { Document, Page, pdfjs } from 'react-pdf';
+import 'react-pdf/dist/Page/AnnotationLayer.css';
+import 'react-pdf/dist/Page/TextLayer.css';
+
+pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
 export default function AdminSemesterReports() {
   const navigate = useNavigate();
@@ -20,6 +25,7 @@ export default function AdminSemesterReports() {
   const [previewUser, setPreviewUser] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [numPages, setNumPages] = useState(null);
 
   const getHeaders = () => {
     let token = localStorage.getItem('token');
@@ -82,6 +88,7 @@ export default function AdminSemesterReports() {
     setPreviewUser(user);
     setPreviewLoading(true);
     setPreviewUrl(null);
+    setNumPages(null);
     
     try {
       const response = await axios.get(
@@ -104,6 +111,7 @@ export default function AdminSemesterReports() {
     if (previewUrl) window.URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
     setPreviewUser(null);
+    setNumPages(null);
   };
 
   const openShareModal = async (user) => {
@@ -292,11 +300,23 @@ export default function AdminSemesterReports() {
                   <p>Generating PDF...</p>
                 </div>
               ) : previewUrl ? (
-                <iframe 
-                  src={`${previewUrl}#toolbar=0&navpanes=0&scrollbar=0`}
-                  title="PDF Preview"
-                  className="pdf-iframe"
-                />
+                <div className="pdf-canvas-container">
+                  <Document 
+                    file={previewUrl} 
+                    onLoadSuccess={({ numPages }) => setNumPages(numPages)}
+                    loading={<div className="pdf-loading"><RefreshCw size={32} className="spin" /><p>Loading PDF...</p></div>}
+                  >
+                    {Array.from(new Array(numPages || 1), (el, index) => (
+                      <Page 
+                        key={`page_${index + 1}`} 
+                        pageNumber={index + 1} 
+                        width={Math.min(window.innerWidth - 80, 800)} 
+                        renderTextLayer={false}
+                        renderAnnotationLayer={false}
+                      />
+                    ))}
+                  </Document>
+                </div>
               ) : (
                 <div className="pdf-loading">
                   <p>Could not load PDF.</p>
@@ -518,15 +538,31 @@ export default function AdminSemesterReports() {
           display: flex; align-items: center; justify-content: center;
         }
         .pdf-btn-close:hover { color: #ef4444; }
+        
         .pdf-modal-body {
-          flex: 1; background: #525659; display: flex; align-items: center; justify-content: center; overflow: hidden;
+          flex: 1; background: #525659; display: flex; align-items: flex-start; justify-content: center; overflow: hidden;
         }
-        .pdf-iframe {
-          width: 100%; height: 100%; border: none;
+        
+        .pdf-canvas-container {
+          width: 100%;
+          height: 100%;
+          overflow-y: auto;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          padding: 20px;
+          gap: 20px;
         }
+
+        .react-pdf__Page {
+          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+          background: white;
+          max-width: 100%;
+        }
+
         .pdf-loading {
           display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
-          color: white; font-size: 14px;
+          color: white; font-size: 14px; width: 100%; height: 100%;
         }
 
         .modal-overlay {
@@ -584,4 +620,4 @@ export default function AdminSemesterReports() {
       `}</style>
     </div>
   );
-}  
+}
