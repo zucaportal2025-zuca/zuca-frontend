@@ -198,7 +198,7 @@ export default function MemberAttendanceHistory() {
      DOWNLOAD SEMESTER REPORT
   ===================================================== */
 
-  const downloadMyReport = async () => {
+   const downloadMyReport = async () => {
     if (downloading) return;
 
     setDownloading(true);
@@ -231,6 +231,18 @@ export default function MemberAttendanceHistory() {
         }
       );
 
+      // --- EXTRACT FILENAME FROM BACKEND HEADERS ---
+      let fileName = 'Semester_Report.pdf'; // Fallback
+      const contentDisposition = response.headers['content-disposition'];
+      
+      if (contentDisposition) {
+        const match = contentDisposition.match(/filename="?([^"]+)"?/);
+        if (match && match[1]) {
+          fileName = match[1]; // This will be "Tonny Kirimi September December 2026 Report.pdf"
+        }
+      }
+
+      // --- DOWNLOAD FILE ---
       const blob = new Blob([response.data], {
         type: 'application/pdf',
       });
@@ -239,9 +251,7 @@ export default function MemberAttendanceHistory() {
       const link = document.createElement('a');
 
       link.href = url;
-      link.download = `attendance_report_${String(
-        semester.title || 'semester'
-      ).replace(/\s+/g, '_')}.pdf`;
+      link.download = fileName; // <--- Applied the personalized filename here
 
       document.body.appendChild(link);
       link.click();
