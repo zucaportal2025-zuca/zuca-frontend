@@ -584,4 +584,4 @@ export default function AdminSemesterReports() {
       `}</style>
     </div>
   );
-}
+}  
