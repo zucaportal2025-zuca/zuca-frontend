@@ -592,6 +592,11 @@ export default function AdminAttendance() {
         <button className={`tab ${activeTab === 'sheets' ? 'active' : ''}`} onClick={() => setActiveTab('sheets')}><FaClipboard /> Sheets</button>
         <button className={`tab ${activeTab === 'entries' ? 'active' : ''}`} onClick={() => setActiveTab('entries')}><FaUsers /> All Entries</button>
         <button className={`tab ${activeTab === 'stats' ? 'active' : ''}`} onClick={() => navigate('/admin/attendance/overview')}><FaUsers /> Attendance Overview</button>
+        
+        {/* NEW TAB ADDED HERE */}
+        <button className="tab" onClick={() => navigate(`${basePath}/semester-reports`)}>
+          <FileText size={16} /> Semester Reports
+        </button>
       </div>
 
       {activeTab === 'sheets' && (

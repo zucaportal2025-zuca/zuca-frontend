@@ -134,6 +134,7 @@ const Advertisements = lazy(() => import("./pages/admin/Advertisements"));
 const BirthdayManagement = lazy(() => import("./pages/admin/BirthdayManagement"));
 const TickerManager = lazy(() => import("./pages/admin/TickerManager"));
 const AdminSemesterPage = lazy(() => import("./pages/admin/AdminSemesterPage"));
+const AdminSemesterReports = lazy(() => import("./pages/admin/AdminSemesterReports"));
 const AdminExecutivePage = lazy(() => import("./pages/admin/AdminExecutivePage"));
 const BankPayments = lazy(() => import("./pages/BankPayments"));
 
@@ -931,6 +932,7 @@ function AppContent() {
             />
             <Route path="/admin/advertisements" element={<Advertisements />} />
             <Route path="semesters" element={<AdminSemesterPage />} />
+            <Route path="semester-reports" element={<AdminSemesterReports />} />
             <Route path="/admin/birthday" element={<BirthdayManagement />} />
             <Route path="/admin/ticker" element={<TickerManager />} />
             <Route path="executive" element={<AdminExecutivePage />} />
