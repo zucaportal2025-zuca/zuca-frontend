@@ -736,6 +736,11 @@ function AppContent() {
 
 
 {/* ================= SHAREABLE ZUCA AI ================= */}
+{/* ================= LEGACY URL REDIRECTS ================= */}
+<Route
+  path="/history"
+  element={<Navigate to="/member/attendance-history" replace />}
+/>
 <Route
   path="/ai"
   element={
