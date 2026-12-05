@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import BASE_URL from '../../api';
-import { Search, Download, Calendar, RefreshCw, ArrowLeft, Share2, X, MessageCircle } from 'lucide-react';
+import { Search, Download, Calendar, RefreshCw, ArrowLeft, Share2, X, MessageCircle, Eye } from 'lucide-react';
 
 export default function AdminSemesterReports() {
   const navigate = useNavigate();
@@ -16,6 +16,10 @@ export default function AdminSemesterReports() {
   const [sharingUser, setSharingUser] = useState(null);
   const [shareLoading, setShareLoading] = useState(false);
   const [shareCaption, setShareCaption] = useState('');
+
+  const [previewUser, setPreviewUser] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   const getHeaders = () => {
     let token = localStorage.getItem('token');
@@ -71,6 +75,35 @@ export default function AdminSemesterReports() {
     } catch (err) {
       alert("Failed to download report.");
     } finally { setDownloadingId(null); }
+  };
+
+  const openPreview = async (user) => {
+    if (!selectedSemester) return alert("Please select a semester first.");
+    setPreviewUser(user);
+    setPreviewLoading(true);
+    setPreviewUrl(null);
+    
+    try {
+      const response = await axios.get(
+        `${BASE_URL}/api/semesters/${selectedSemester}/report/${user.id}/download`,
+        { headers: getHeaders(), responseType: 'blob' }
+      );
+      const blob = new Blob([response.data], { type: 'application/pdf' });
+      const url = window.URL.createObjectURL(blob);
+      setPreviewUrl(url);
+    } catch (err) {
+      console.error("Preview error:", err);
+      alert("Failed to load PDF preview.");
+      setPreviewUser(null);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const closePreview = () => {
+    if (previewUrl) window.URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setPreviewUser(null);
   };
 
   const openShareModal = async (user) => {
@@ -135,18 +168,16 @@ export default function AdminSemesterReports() {
   return (
     <div className="admin-reports-page">
       
-      {/* HEADER SECTION */}
       <div className="page-header">
         <button className="back-btn" onClick={() => navigate(-1)}>
           <ArrowLeft size={18} /> Back
         </button>
         <div className="header-text">
           <h1>Semester Reports</h1>
-          <p>Download and share official attendance certificates with members.</p>
+          <p>Preview, download, and share official attendance certificates with members.</p>
         </div>
       </div>
 
-      {/* FILTER SECTION */}
       <div className="filter-card">
         <div className="filter-group">
           <label>Academic Semester</label>
@@ -174,7 +205,6 @@ export default function AdminSemesterReports() {
         </div>
       </div>
 
-      {/* TABLE SECTION */}
       <div className="table-card">
         {loading ? (
           <div className="state-message">Loading members...</div>
@@ -215,6 +245,9 @@ export default function AdminSemesterReports() {
                     <td><span className="badge-id">{user.membership_number || 'N/A'}</span></td>
                     <td className="text-right">
                       <div className="action-buttons">
+                        <button className="btn-preview" onClick={() => openPreview(user)} title="Preview PDF">
+                          <Eye size={16} /> <span>Preview</span>
+                        </button>
                         <button className="btn-share" onClick={() => openShareModal(user)} title="Share via WhatsApp">
                           <Share2 size={16} /> <span>Share</span>
                         </button>
@@ -232,7 +265,48 @@ export default function AdminSemesterReports() {
         )}
       </div>
 
-      {/* SHARE MODAL */}
+      {previewUser && (
+        <div className="pdf-modal-overlay" onClick={closePreview}>
+          <div className="pdf-modal-content" onClick={e => e.stopPropagation()}>
+            <div className="pdf-modal-header">
+              <div>
+                <h3>{previewUser.fullName}</h3>
+                <p>{semesters.find(s => s.id === selectedSemester)?.title || 'Semester'} Report</p>
+              </div>
+              <div className="pdf-modal-actions">
+                <button 
+                  className="pdf-btn-download" 
+                  onClick={() => { handleDownload(previewUser); }}
+                >
+                  <Download size={16} /> Download
+                </button>
+                <button className="pdf-btn-close" onClick={closePreview}>
+                  <X size={20} />
+                </button>
+              </div>
+            </div>
+            <div className="pdf-modal-body">
+              {previewLoading ? (
+                <div className="pdf-loading">
+                  <RefreshCw size={32} className="spin" />
+                  <p>Generating PDF...</p>
+                </div>
+              ) : previewUrl ? (
+                <iframe 
+                  src={`${previewUrl}#toolbar=0&navpanes=0&scrollbar=0`}
+                  title="PDF Preview"
+                  className="pdf-iframe"
+                />
+              ) : (
+                <div className="pdf-loading">
+                  <p>Could not load PDF.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {sharingUser && (
         <div className="modal-overlay" onClick={() => setSharingUser(null)}>
           <div className="modal-box" onClick={e => e.stopPropagation()}>
@@ -259,7 +333,6 @@ export default function AdminSemesterReports() {
         </div>
       )}
 
-      {/* STYLES */}
       <style>{`
         .admin-reports-page {
           padding: 24px;
@@ -270,7 +343,6 @@ export default function AdminSemesterReports() {
           color: #1e293b;
         }
 
-        /* HEADER */
         .page-header {
           display: flex;
           align-items: flex-start;
@@ -297,7 +369,6 @@ export default function AdminSemesterReports() {
         .header-text h1 { font-size: 24px; font-weight: 700; margin: 0 0 6px 0; color: #0f172a; }
         .header-text p { font-size: 14px; color: #64748b; margin: 0; }
 
-        /* FILTERS */
         .filter-card {
           display: flex;
           gap: 16px;
@@ -330,7 +401,6 @@ export default function AdminSemesterReports() {
           box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
         }
 
-        /* TABLE CARD */
         .table-card {
           background: white;
           border-radius: 12px;
@@ -341,12 +411,11 @@ export default function AdminSemesterReports() {
         .state-message { padding: 40px; text-align: center; color: #64748b; font-size: 14px; }
         .table-responsive { width: 100%; overflow-x: auto; }
 
-        /* OFFICIAL TABLE DESIGN (With Full Grid Lines) */
         .official-table {
           width: 100%;
           border-collapse: collapse;
           min-width: 750px;
-          border: 1px solid #cbd5e1; /* Outer Border */
+          border: 1px solid #cbd5e1;
         }
         .official-table th {
           background: #f1f5f9;
@@ -357,12 +426,12 @@ export default function AdminSemesterReports() {
           color: #475569;
           text-transform: uppercase;
           letter-spacing: 0.5px;
-          border: 1px solid #cbd5e1; /* Vertical and horizontal lines for header */
+          border: 1px solid #cbd5e1;
           white-space: nowrap;
         }
         .official-table td {
           padding: 16px;
-          border: 1px solid #cbd5e1; /* Vertical and horizontal lines for cells */
+          border: 1px solid #cbd5e1;
           font-size: 14px;
           vertical-align: middle;
           white-space: nowrap;
@@ -372,7 +441,6 @@ export default function AdminSemesterReports() {
 
         .col-num { font-weight: 600; color: #94a3b8; width: 50px; text-align: center; }
 
-        /* MEMBER PROFILE CELL */
         .member-profile { display: flex; align-items: center; gap: 12px; }
         .avatar {
           width: 38px; height: 38px; border-radius: 50%;
@@ -396,21 +464,23 @@ export default function AdminSemesterReports() {
           font-family: monospace;
         }
 
-        /* ACTION BUTTONS */
         .action-buttons { display: flex; justify-content: flex-end; gap: 8px; }
         .text-right { text-align: right; }
 
-        .btn-share, .btn-download {
+        .btn-preview, .btn-share, .btn-download {
           display: inline-flex; align-items: center; gap: 6px;
           padding: 8px 12px; border-radius: 8px;
           font-size: 13px; font-weight: 600;
           cursor: pointer; transition: 0.2s; border: 1px solid transparent;
         }
+        .btn-preview {
+          background: white; color: #475569; border-color: #e2e8f0;
+        }
+        .btn-preview:hover { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
         .btn-share {
           background: white; color: #059669; border-color: #a7f3d0;
         }
         .btn-share:hover { background: #ecfdf5; border-color: #059669; }
-        
         .btn-download {
           background: #2563eb; color: white;
         }
@@ -420,7 +490,45 @@ export default function AdminSemesterReports() {
         .spin { animation: spin 1s linear infinite; }
         @keyframes spin { to { transform: rotate(360deg); } }
 
-        /* MODAL */
+        .pdf-modal-overlay {
+          position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85);
+          backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center;
+          z-index: 1000; padding: 20px;
+        }
+        .pdf-modal-content {
+          background: white; border-radius: 16px; width: 100%; max-width: 900px; height: 90vh;
+          display: flex; flex-direction: column; overflow: hidden;
+          box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4);
+        }
+        .pdf-modal-header {
+          display: flex; justify-content: space-between; align-items: center;
+          padding: 16px 24px; border-bottom: 1px solid #e2e8f0; background: #f8fafc;
+        }
+        .pdf-modal-header h3 { margin: 0 0 2px 0; font-size: 16px; font-weight: 700; color: #0f172a; }
+        .pdf-modal-header p { margin: 0; font-size: 13px; color: #64748b; }
+        .pdf-modal-actions { display: flex; align-items: center; gap: 12px; }
+        .pdf-btn-download {
+          display: flex; align-items: center; gap: 6px;
+          padding: 8px 16px; background: #2563eb; color: white; border: none;
+          border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: 0.2s;
+        }
+        .pdf-btn-download:hover { background: #1d4ed8; }
+        .pdf-btn-close {
+          background: none; border: none; cursor: pointer; color: #64748b; transition: 0.2s;
+          display: flex; align-items: center; justify-content: center;
+        }
+        .pdf-btn-close:hover { color: #ef4444; }
+        .pdf-modal-body {
+          flex: 1; background: #525659; display: flex; align-items: center; justify-content: center; overflow: hidden;
+        }
+        .pdf-iframe {
+          width: 100%; height: 100%; border: none;
+        }
+        .pdf-loading {
+          display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+          color: white; font-size: 14px;
+        }
+
         .modal-overlay {
           position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6);
           backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center;
@@ -437,7 +545,8 @@ export default function AdminSemesterReports() {
         .modal-head h3 { margin: 0; font-size: 16px; font-weight: 700; color: #0f172a; }
         .btn-close { background: none; border: none; cursor: pointer; color: #94a3b8; transition: 0.2s; }
         .btn-close:hover { color: #ef4444; }
-        .modal-content { padding: 24px; }
+        .modal-content { padding: 24px; max-height: 80vh; overflow-y: auto; }
+        
         .preview-label { display: block; font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 8px; }
         .preview-textarea {
           width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px;
@@ -460,14 +569,17 @@ export default function AdminSemesterReports() {
         .modal-note { margin-top: 16px; font-size: 11px; color: #94a3b8; line-height: 1.5; text-align: center; }
         .loading-state { padding: 30px; text-align: center; color: #64748b; font-size: 14px; }
 
-        /* MOBILE */
         @media (max-width: 768px) {
           .admin-reports-page { padding: 16px; }
           .page-header { flex-direction: column; gap: 12px; }
           .filter-card { flex-direction: column; gap: 12px; padding: 12px; }
           .filter-group { min-width: 100%; }
-          .btn-share span, .btn-download span { display: none; } /* Hide text on mobile, keep icons */
-          .btn-share, .btn-download { padding: 10px; }
+          .btn-preview span, .btn-share span, .btn-download span { display: none; }
+          .btn-preview, .btn-share, .btn-download { padding: 10px; }
+          
+          .pdf-modal-content { height: 95vh; border-radius: 12px; }
+          .pdf-modal-header { flex-direction: column; align-items: flex-start; gap: 12px; }
+          .pdf-modal-actions { width: 100%; justify-content: space-between; }
         }
       `}</style>
     </div>
