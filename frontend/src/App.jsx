@@ -756,11 +756,7 @@ function AppContent() {
 
           {/* ================= MEMBER PORTAL ================= */}
 
-          {/* ================= LEGACY URL REDIRECTS ================= */}
-<Route
-  path="/history"
-  element={<Navigate to="/member/attendance-history" replace />}
-/>
+       
           <Route
             element={
               <ProtectedRoute>
@@ -777,6 +773,10 @@ function AppContent() {
             />
             <Route
               path="member/attendance-history"
+              element={<MemberAttendanceHistory />}
+            />
+             <Route
+              path="history"
               element={<MemberAttendanceHistory />}
             />
             <Route path="/mass-programs" element={<MassPrograms />} />
