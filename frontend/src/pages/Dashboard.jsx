@@ -18,6 +18,7 @@ import {
 import { FaFilePdf, FaHandHoldingHeart, FaHeart, FaGlobe ,FaWhatsapp, FaBirthdayCake  } from "react-icons/fa";
 import { MdWavingHand } from "react-icons/md";
 import { color } from "framer-motion";
+import Cropper from 'react-easy-crop';
 
 
 
@@ -92,6 +93,8 @@ const THEMES = {
   neon:     "linear-gradient(135deg, #06b6d4 0%, #f0abfc 50%, #a3e635 100%)",
   candy:    "linear-gradient(135deg, #f472b6 0%, #c084fc 50%, #60a5fa 100%)",
 };
+
+
 const PRIMARY = [
   ["Home", FiHome, "/dashboard"], ["Events", FiCalendar, "/schedules"],
   ["Chat", FiMessageCircle, "/chat"], ["Give", FiHeart, "/contributions"],
@@ -567,6 +570,13 @@ export default function Dashboard() {
   const [settings, setSettings] = useState(false);
   const [pendingCover, setPendingCover] = useState(null);
   const evRef = useRef(null);
+    const [viewImage, setViewImage] = useState(null);
+  const [pendingProfile, setPendingProfile] = useState(null);
+    const [crop, setCrop] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
+    const [savingProfile, setSavingProfile] = useState(false);
+      const profileInputRef = useRef(null);
 
   const load = useCallback(async () => {
     const u = JSON.parse(localStorage.getItem("user") || "null");
@@ -717,6 +727,76 @@ setRefreshing(false);
       alert(err.response?.data?.error || err.response?.data?.message || "Failed to remove cover.");
     }
   };
+
+    const onProfileSelect = (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (!f.type.startsWith("image/")) return alert("Please select an image file.");
+    if (f.size > 10 * 1024 * 1024) return alert("Image must be 10MB or smaller.");
+    setPendingProfile(f);
+  };
+
+  const onCropComplete = (croppedArea, croppedAreaPixels) => {
+    setCroppedAreaPixels(croppedAreaPixels);
+  };
+
+  const saveProfile = async () => {
+    if (!pendingProfile || !user || !croppedAreaPixels) return;
+    
+    setSavingProfile(true);
+    
+    try {
+      const image = new Image();
+      image.src = URL.createObjectURL(pendingProfile);
+      await new Promise((resolve) => { image.onload = resolve; });
+
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+      canvas.width = croppedAreaPixels.width;
+      canvas.height = croppedAreaPixels.height;
+      
+      ctx.drawImage(
+        image,
+        croppedAreaPixels.x,
+        croppedAreaPixels.y,
+        croppedAreaPixels.width,
+        croppedAreaPixels.height,
+        0,
+        0,
+        croppedAreaPixels.width,
+        croppedAreaPixels.height
+      );
+
+      canvas.toBlob(async (blob) => {
+        const fd = new FormData();
+        fd.append("profile", blob, "profile.jpg");
+        
+        try {
+          const r = await axios.post(`${BASE_URL}/api/users/${user.id}/upload-profile`, fd, {
+            headers: { Authorization: `Bearer ${tk()}` },
+          });
+          
+          const u = r.data.user;
+          const merged = saveUser(u);
+          setUser(merged);
+          setPendingProfile(null);
+          setCrop({ x: 0, y: 0 });
+          setZoom(1);
+        } catch (err) {
+          console.error("Upload error:", err);
+          alert(err.response?.data?.error || "Failed to upload profile picture.");
+        } finally {
+          setSavingProfile(false);
+        }
+      }, "image/jpeg", 0.9);
+      
+    } catch (err) {
+      console.error("Crop error:", err);
+      alert("Failed to process image.");
+      setSavingProfile(false);
+    }
+  };
   const slide = (dir) => {
     const el = evRef.current;
     if (el) el.scrollBy({ left: dir * ((el.firstChild?.offsetWidth || 300) + 12), behavior: "smooth" });
@@ -858,18 +938,32 @@ const nextEventText = nextEvent
 
         <div className="zd-prof">
           <div className="zd-pmain">
-           <div
-  className="zd-pav"
-  onClick={() => navigate("/profile-settings")}
-  title="Change profile photo"
->
-  {user.profileImage ? (
-    <img src={user.profileImage} alt={user.fullName} />
-  ) : (
-    <span>{first[0].toUpperCase()}</span>
-  )}
+           <div className="zd-pav">
+  {/* Click avatar = full view */}
+  <div 
+    onClick={() => user.profileImage && setViewImage(user.profileImage)} 
+    style={{ width: '100%', height: '100%', borderRadius: '50%', cursor: user.profileImage ? 'zoom-in' : 'default', overflow: 'hidden' }}
+  >
+    {user.profileImage ? (
+      <img src={user.profileImage} alt={user.fullName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+    ) : (
+      <span>{first[0].toUpperCase()}</span>
+    )}
+  </div>
+  
   <i className="zd-on" />
-  <b><FiCamera size={12} /></b>
+  
+  {/* Click camera = change photo */}
+  <label style={{ cursor: 'pointer', margin: 0 }} onClick={() => profileInputRef.current?.click()}>
+    <b><FiCamera size={12} /></b>
+    <input 
+      ref={profileInputRef}
+      type="file" 
+      accept="image/*" 
+      hidden 
+      onChange={onProfileSelect} 
+    />
+  </label>
 </div>
 
             <div className="zd-pinfo">
@@ -1536,6 +1630,134 @@ const nextEventText = nextEvent
 
       {pendingCover && <CoverCropper imageFile={pendingCover} onCropComplete={saveCover} onClose={() => setPendingCover(null)} />}
       {scanner && <QRScanner onClose={() => setScanner(false)} onSuccess={() => { setScanner(false); load(); }} />}
+
+              {/* 1. Full Image Viewer */}
+      {viewImage && (
+        <div 
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.92)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '20px' }}
+          onClick={() => setViewImage(null)}
+        >
+          <div style={{ position: 'relative', maxWidth: '95vw', maxHeight: '95vh', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px' }}>
+            <img 
+              src={viewImage} 
+              alt="Profile" 
+              style={{ maxWidth: '100%', maxHeight: '80vh', borderRadius: '16px', objectFit: 'contain', boxShadow: '0 20px 60px rgba(0,0,0,0.6)' }} 
+              onClick={(e) => e.stopPropagation()}
+            />
+            <div style={{ display: 'flex', gap: '12px' }} onClick={(e) => e.stopPropagation()}>
+              <button 
+                onClick={() => { setViewImage(null); profileInputRef.current?.click(); }}
+                style={{ background: '#3b82f6', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+              >
+                <FiCamera size={16} /> Replace
+              </button>
+              <button 
+                onClick={async () => {
+                  if (!window.confirm("Remove your profile picture?")) return;
+                  try {
+                    await axios.delete(`${BASE_URL}/api/users/${user.id}/delete-profile`, { headers: { Authorization: `Bearer ${tk()}` } });
+                    const merged = saveUser({ profileImage: null });
+                    setUser(merged);
+                    setViewImage(null);
+                  } catch (err) {
+                    alert(err.response?.data?.error || "Failed to remove profile picture.");
+                  }
+                }}
+                style={{ background: '#ef4444', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+              >
+                <FiTrash2 size={16} /> Remove
+              </button>
+              <button 
+                onClick={() => setViewImage(null)}
+                style={{ background: 'rgba(255,255,255,0.15)', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer' }}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Profile Cropper using react-easy-crop */}
+      {/* Profile Cropper using react-easy-crop */}
+      {pendingProfile && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.95)', zIndex: 9999, display: 'flex', flexDirection: 'column' }}>
+          
+          {/* Header */}
+          <div style={{ padding: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'white', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+            <h3 style={{ margin: 0, fontSize: '18px' }}>Crop Profile Picture</h3>
+            <button 
+              onClick={() => { setPendingProfile(null); setCrop({ x: 0, y: 0 }); setZoom(1); }} 
+              style={{ background: 'rgba(255,255,255,0.15)', border: 'none', color: 'white', borderRadius: '50%', width: '40px', height: '40px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <FiX size={20} />
+            </button>
+          </div>
+          
+          {/* Cropper Area */}
+          <div style={{ position: 'relative', flex: 1, width: '100%', maxWidth: '700px', margin: '0 auto', background: '#000', borderRadius: '12px', overflow: 'hidden' }}>
+            <Cropper
+              image={URL.createObjectURL(pendingProfile)}
+              crop={crop}
+              zoom={zoom}
+              aspect={1}
+              cropShape="round"
+              showGrid={false}
+              onCropChange={setCrop}
+              onZoomChange={setZoom}
+              onCropComplete={onCropComplete}
+            />
+          </div>
+
+          {/* Controls */}
+          <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '15px', alignItems: 'center', color: 'white', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', maxWidth: '300px' }}>
+              <span style={{ fontSize: '12px', opacity: 0.7 }}>Zoom</span>
+              <input
+                type="range"
+                value={zoom}
+                min={1}
+                max={3}
+                step={0.1}
+                onChange={(e) => setZoom(e.target.value)}
+                style={{ flex: 1, accentColor: '#22c55e' }}
+              />
+            </div>
+            
+            <button 
+              onClick={saveProfile}
+              disabled={savingProfile}
+              style={{ 
+                background: savingProfile ? '#16a34a' : '#22c55e', 
+                color: 'white', 
+                border: 'none', 
+                padding: '14px 40px', 
+                borderRadius: '10px', 
+                fontSize: '15px', 
+                fontWeight: 'bold', 
+                cursor: savingProfile ? 'not-allowed' : 'pointer', 
+                width: '100%', 
+                maxWidth: '300px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '10px',
+                opacity: savingProfile ? 0.8 : 1,
+                transition: 'all 0.2s'
+              }}
+            >
+              {savingProfile ? (
+                <>
+                  <FiRefreshCw size={18} style={{ animation: 'spin 1s linear infinite' }} />
+                  Uploading...
+                </>
+              ) : (
+                'Save Profile Picture'
+              )}
+            </button>
+          </div>
+        </div>
+      )}
       <ProfileSettings
   isOpen={settings}
   onClose={() => setSettings(false)}
@@ -1566,7 +1788,9 @@ const nextEventText = nextEvent
     padding-right: 20px;
   }
 }
-.spin{animation:zs 1s linear infinite}@keyframes zs{to{transform:rotate(360deg)}}
+.spin{animation:zs 1s linear infinite}
+@keyframes zs{to{transform:rotate(360deg)}}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 
 .zd-toprow{display:contents}
 .zd-today-tile{display:none}
@@ -1798,6 +2022,7 @@ const nextEventText = nextEvent
   border-radius:18px;
   box-shadow:0 12px 30px -16px rgba(15,23,42,.25);
   display:flex;
+  padding: 1px 10px;
   flex-wrap:wrap;
   align-items:center;
   overflow:hidden;
@@ -1808,6 +2033,7 @@ const nextEventText = nextEvent
     /* If your sidebar is 70px wide, this ensures the content NEVER slides under it */
     padding-left: 85px; 
     padding-right: 16px;
+    
     margin: 0 auto;
   }
 }
@@ -1818,6 +2044,7 @@ const nextEventText = nextEvent
   gap:14px;
   padding:14px 16px;
   flex:1 1 100%;
+  
   min-width:0;
   flex-wrap:wrap;              /* 👈 allow button to drop below info */
 }
@@ -1825,14 +2052,15 @@ const nextEventText = nextEvent
 /* avatar — never shrinks, keeps position */
 .zd-pav{
   position:relative;
-  width:76px;
-  height:76px;
+  width: 96px;
+  height:96px;
   border-radius:50%;
   border:3px solid #fff;
   box-shadow:0 0 0 1px var(--ln);
   flex:0 0 auto;
   cursor:pointer;
-  margin-top:2px;
+  
+  margin-top: 27px;
 }
 .zd-pav img,
 .zd-pav>span{
