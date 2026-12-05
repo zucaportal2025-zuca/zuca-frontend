@@ -7,7 +7,7 @@ import ProfileSettings from "../components/ProfileSettings";
 import React from "react";
 import CoverCropper from "../components/CoverCropper";
 import QRScanner from "../components/member/attendance/QRScanner";
-import { QrCode } from "lucide-react";
+import { QrCode, Radio } from "lucide-react";
 import {
   FiBell, FiRefreshCw, FiCamera, FiSliders, FiX, FiChevronRight, FiChevronLeft,
   FiHome, FiCalendar, FiMessageCircle, FiHeart, FiMusic, FiImage, FiBook, FiGrid,
@@ -1013,10 +1013,18 @@ const nextEventText = nextEvent
             <div className="active-meetings-card">
               <div className="section-header">
                 <div className="header-with-icon">
-                  <div className="header-icon-meeting"></div>
+                  <div> <Radio/> </div>
                   <div>
                     <h3>ACTIVE MEETINGS</h3>
-                    <p className="header-subtitle">Click to verify your attendance</p>
+                    <p className="header-subtitle">Hey, {(() => {
+  const lastName = user?.fullName?.trim().split(/\s+/).pop();
+  return lastName ? lastName.charAt(0).toUpperCase() + lastName.slice(1).toLowerCase() : 'there';
+})()}!
+! This is an active meeting that involves you for{' '}
+{sheets[0]?.title
+  ? sheets[0].title.trim().charAt(0).toUpperCase() + sheets[0].title.trim().slice(1).toLowerCase()
+  : 'an event'}.</p>
+
                   </div>
                 </div>
                 <div className="meeting-count-badge">{sheets.length} Active</div>
@@ -1037,7 +1045,7 @@ const nextEventText = nextEvent
                     </div>
                     <div className="meeting-stats-sm">
                       <FiUsers size={12} />
-                      <span>{sheet._count?.entries || 0} people checked in</span>
+                      <span>{sheet._count?.entries || 0} member(s)  have already been checked-in</span>
                     </div>
                     {sheet.enableWifiCheckin && sheet.wifiSSID && (
                       <div className="meeting-wifi-sm">
@@ -2076,6 +2084,39 @@ const nextEventText = nextEvent
   gap:6px;
   min-width:0;
 }
+
+.header-with-icon > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #dc2626;
+  margin-bottom: 9px;
+  animation: radio-blink 1.5s infinite ease-in-out;
+}
+
+@keyframes radio-blink {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+  50% {
+    opacity: 0.25;
+    transform: scale(0.92);
+  }
+}
+
+.header-subtitle {
+  display: inline-block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #64748b;
+  background-color: transparent;
+  border: none;
+  padding: 0;
+  margin-top: 0.125rem;
+  line-height: 1.4;
+}
+
 .zd-adtx small{
   font-size:9px;
   font-weight:800;
