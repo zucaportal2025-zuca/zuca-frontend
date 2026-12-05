@@ -779,6 +779,11 @@ function AppContent() {
               path="history"
               element={<MemberAttendanceHistory />}
             />
+             <Route
+              path="/attendance/history"
+              element={<MemberAttendanceHistory />}
+            />
+          
             <Route path="/mass-programs" element={<MassPrograms />} />
            
             <Route path="/contributions" element={<Contributions />} />
