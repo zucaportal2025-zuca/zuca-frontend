@@ -426,7 +426,7 @@ export default function AdminCertificates() {
         .tab-btn.active { background: #285b91; color: white; border-color: #285b91; }
 
         .filter-card { display: flex; gap: 16px; background: white; padding: 16px; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.02); }
-        .filter-group { min-width: 240px; }
+        .filter-group { min-width: 240px; flex: 1; }
         .filter-group label { display: block; font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
         .input-wrapper { position: relative; display: flex; align-items: center; }
         .input-icon { position: absolute; left: 12px; color: #94a3b8; pointer-events: none; }
@@ -503,6 +503,16 @@ export default function AdminCertificates() {
         .btn-copy { flex: 1; padding: 12px; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; border-radius: 8px; font-weight: 600; cursor: pointer; transition: 0.2s; }
         .btn-copy:hover { background: #e2e8f0; color: #0f172a; }
         .modal-note { margin-top: 16px; font-size: 11px; color: #94a3b8; line-height: 1.5; text-align: center; }
+
+                @media (max-width: 768px) {
+          .admin-certs-page { padding: 16px; }
+          .page-header { flex-direction: column; gap: 12px; }
+          .filter-card { flex-direction: column; gap: 12px; padding: 12px; }
+          .filter-group { min-width: 100%; width: 100%; }
+          .tabs-container { flex-direction: column; gap: 8px; }
+          .tab-btn { justify-content: center; width: 100%; }
+          .action-buttons { gap: 4px; }
+        }
       `}</style>
     </div>
   );
