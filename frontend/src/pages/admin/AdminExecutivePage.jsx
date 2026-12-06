@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../../api";
+import { useNavigate } from "react-router-dom";
 import {
   Activity,
   AlertCircle,
@@ -181,6 +182,8 @@ const downloadCSV = (filename, rows) => {
   URL.revokeObjectURL(url);
 };
 
+
+
 function Modal({ title, subtitle, onClose, children, wide = false }) {
   if (typeof document === "undefined") return null;
 
@@ -253,6 +256,7 @@ function StatusPill({ children, muted = false }) {
 }
 
 export default function AdminExecutivePage() {
+  const navigate = useNavigate();
  const [activeTab, setActiveTab] = useState("structure");
 
   const [positions, setPositions] = useState([]);
@@ -2296,6 +2300,7 @@ export default function AdminExecutivePage() {
   { id: "appointments", label: "Appointments", icon: Users },
   { id: "members", label: "Members", icon: UserPlus },
   { id: "insights", label: "Insights & history", icon: History },
+   { id: "certificates", label: "Certificates", icon: Award, isExternal: true },
 ];
   return (
     <div className="exec-admin">
@@ -4079,7 +4084,13 @@ export default function AdminExecutivePage() {
                 "exec-tab",
                 activeTab === tab.id && "active"
               )}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                if (tab.id === "certificates") {
+                  navigate("/admin/certificates");
+                } else {
+                  setActiveTab(tab.id);
+                }
+              }}
             >
               <Icon size={16} />
               {tab.label}

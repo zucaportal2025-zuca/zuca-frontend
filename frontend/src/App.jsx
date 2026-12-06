@@ -137,6 +137,7 @@ const AdminSemesterPage = lazy(() => import("./pages/admin/AdminSemesterPage"));
 const AdminSemesterReports = lazy(() => import("./pages/admin/AdminSemesterReports"));
 const AdminExecutivePage = lazy(() => import("./pages/admin/AdminExecutivePage"));
 const BankPayments = lazy(() => import("./pages/BankPayments"));
+const AdminCertificates = lazy(() => import("./pages/admin/AdminCertificates"));
 
 /* ===== LAZY: role layouts & pages ===== */
 const RoleLayout = lazy(() => import("./pages/role/RoleLayout"));
@@ -915,6 +916,8 @@ function AppContent() {
               path="attendance/member/:userId"
               element={<AdminMemberDetail />}
             />
+            <Route path="semester-reports" element={<AdminSemesterReports />} />
+<Route path="certificates" element={<AdminCertificates />} /> {/* <-- Add this */}
             <Route path="email-settings" element={<EmailManagement />} />
             <Route path="bank-payments" element={<BankPayments />} />
             <Route path="/admin/email" element={<EmailDashboard />} />
