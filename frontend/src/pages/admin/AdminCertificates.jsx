@@ -162,36 +162,41 @@ export default function AdminCertificates() {
     });
 
     try {
-      const response = await axios.post(
-        `${BASE_URL}/api/certificates/bulk-generate`,
-        { users: payload },
-        { 
-          headers: { ...getHeaders(), 'Accept': 'application/zip' }, // <-- Explicit accept header
-          responseType: 'blob' 
-        }
-      );
+      const token = getHeaders().Authorization;
+      
+      // Use native fetch instead of Axios for large binary files
+      const response = await fetch(`${BASE_URL}/api/certificates/bulk-generate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': token
+        },
+        body: JSON.stringify({ users: payload })
+      });
 
-      // Check if the response is actually a ZIP
-      if (response.data.type !== 'application/zip' && response.data.size < 100) {
-        throw new Error("Server returned an invalid response. Check backend logs.");
+      if (!response.ok) {
+        throw new Error(`Server responded with ${response.status}`);
       }
 
-      const blob = new Blob([response.data], { type: 'application/zip' });
-      const url = window.URL.createObjectURL(blob);
+      const blob = await response.blob();
       
+      if (blob.size < 100) {
+        throw new Error("Received an empty file from the server.");
+      }
+
+      const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `ZUCA_Certificates_${new Date().getTime()}.zip`);
+      link.download = `ZUCA_Certificates_${new Date().getTime()}.zip`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       
-      // Clean up memory after download
       setTimeout(() => window.URL.revokeObjectURL(url), 1000);
       
     } catch (err) {
       console.error("Bulk download error:", err);
-      alert("Failed to generate bulk ZIP file. Please check the console for details.");
+      alert("Failed to download ZIP: " + err.message);
     } finally {
       setDownloadingId(null);
     }
