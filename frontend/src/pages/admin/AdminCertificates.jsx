@@ -147,12 +147,12 @@ export default function AdminCertificates() {
   };
 
   // --- BULK DOWNLOAD (ZIP) ---
+   // --- BULK DOWNLOAD (ZIP) ---
   const downloadBulk = async () => {
     if (selectedUsers.length === 0) return alert("Please select at least one user.");
     
-    setDownloadingId('bulk'); // Show loading spinner
+    setDownloadingId('bulk');
     
-    // Gather the checked users and their current roles (or custom roles if typed)
     const payload = selectedUsers.map(id => {
       const user = users.find(u => u.id === id);
       return {
@@ -165,25 +165,37 @@ export default function AdminCertificates() {
       const response = await axios.post(
         `${BASE_URL}/api/certificates/bulk-generate`,
         { users: payload },
-        { headers: getHeaders(), responseType: 'blob' }
+        { 
+          headers: { ...getHeaders(), 'Accept': 'application/zip' }, // <-- Explicit accept header
+          responseType: 'blob' 
+        }
       );
 
-      // Download the single ZIP file
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      // Check if the response is actually a ZIP
+      if (response.data.type !== 'application/zip' && response.data.size < 100) {
+        throw new Error("Server returned an invalid response. Check backend logs.");
+      }
+
+      const blob = new Blob([response.data], { type: 'application/zip' });
+      const url = window.URL.createObjectURL(blob);
+      
       const link = document.createElement('a');
       link.href = url;
-      link.download = `ZUCA_Certificates.zip`;
+      link.setAttribute('download', `ZUCA_Certificates_${new Date().getTime()}.zip`);
       document.body.appendChild(link);
       link.click();
       link.remove();
+      
+      // Clean up memory after download
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+      
     } catch (err) {
-      console.error(err);
-      alert("Failed to generate bulk ZIP file.");
+      console.error("Bulk download error:", err);
+      alert("Failed to generate bulk ZIP file. Please check the console for details.");
     } finally {
-      setDownloadingId(null); // Stop loading spinner
+      setDownloadingId(null);
     }
   };
-
   // --- SHARE ---
   const openShareModal = (user) => {
     setSharingUser(user);
