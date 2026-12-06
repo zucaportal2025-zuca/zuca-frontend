@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import BASE_URL from '../../api';
@@ -22,8 +22,10 @@ export default function AdminCertificates() {
   // Custom roles state (for manual assignment)
   const [customRoles, setCustomRoles] = useState({}); // { userId: "Role Name" }
 
-  // Loading state for buttons (can be a userId or the string 'bulk')
+  // Loading state for buttons
   const [downloadingId, setDownloadingId] = useState(null);
+  const [zipCount, setZipCount] = useState(0); // State for counting down
+  const timerRef = useRef(null); // Ref for the timer
 
   // Modals state
   const [previewUser, setPreviewUser] = useState(null);
@@ -147,12 +149,18 @@ export default function AdminCertificates() {
   };
 
   // --- BULK DOWNLOAD (ZIP) ---
-   // --- BULK DOWNLOAD (ZIP) ---
   const downloadBulk = async () => {
     if (selectedUsers.length === 0) return alert("Please select at least one user.");
     
     setDownloadingId('bulk');
-    
+    setZipCount(selectedUsers.length); // Start the countdown from the total selected
+
+    // Start an interval to count down visually
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      setZipCount(prev => (prev > 1 ? prev - 1 : 1));
+    }, 1000);
+
     const payload = selectedUsers.map(id => {
       const user = users.find(u => u.id === id);
       return {
@@ -164,7 +172,7 @@ export default function AdminCertificates() {
     try {
       const token = getHeaders().Authorization;
       
-      // Use native fetch instead of Axios for large binary files
+      // Use native fetch for large binary files
       const response = await fetch(`${BASE_URL}/api/certificates/bulk-generate`, {
         method: 'POST',
         headers: {
@@ -187,7 +195,16 @@ export default function AdminCertificates() {
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `ZUCA_Certificates_${new Date().getTime()}.zip`;
+      
+      // Read the exact filename set by the backend
+      const disposition = response.headers.get('content-disposition');
+      let filename = 'ZUCA LEADERSHIP CERTIFICATES.zip'; // Fallback
+      
+      if (disposition && disposition.includes('filename=')) {
+        filename = disposition.split('filename=')[1].replace(/"/g, '').trim();
+      }
+      
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -198,9 +215,19 @@ export default function AdminCertificates() {
       console.error("Bulk download error:", err);
       alert("Failed to download ZIP: " + err.message);
     } finally {
+      if (timerRef.current) clearInterval(timerRef.current);
       setDownloadingId(null);
+      setZipCount(0);
     }
   };
+
+  // Clean up timer on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
+
   // --- SHARE ---
   const openShareModal = (user) => {
     setSharingUser(user);
@@ -271,7 +298,7 @@ export default function AdminCertificates() {
         <div className="filter-group" style={{ flex: 1, display: 'flex', alignItems: 'flex-end' }}>
           <button className="btn-bulk" onClick={downloadBulk} disabled={selectedUsers.length === 0 || downloadingId === 'bulk'}>
             {downloadingId === 'bulk' ? (
-              <><RefreshCw size={18} className="spin" /> Zipping {selectedUsers.length} Files...</>
+              <><RefreshCw size={18} className="spin" /> Zipping {zipCount} Files...</>
             ) : (
               <><Download size={18} /> Download Selected ({selectedUsers.length})</>
             )}
@@ -298,7 +325,7 @@ export default function AdminCertificates() {
                 </tr>
               </thead>
               <tbody>
-                               {filteredUsers.map((user, index) => (
+                {filteredUsers.map((user, index) => (
                   <tr key={`${user.id}-${index}`} className={selectedUsers.includes(user.id) ? 'selected-row' : ''}>
                     <td className="col-check" onClick={() => toggleSelect(user.id)} style={{ cursor: 'pointer' }}>
                       {selectedUsers.includes(user.id) ? <CheckSquare size={18} color="#285b91" /> : <Square size={18} color="#cbd5e1" />}
@@ -521,7 +548,7 @@ export default function AdminCertificates() {
         .btn-copy:hover { background: #e2e8f0; color: #0f172a; }
         .modal-note { margin-top: 16px; font-size: 11px; color: #94a3b8; line-height: 1.5; text-align: center; }
 
-                @media (max-width: 768px) {
+        @media (max-width: 768px) {
           .admin-certs-page { padding: 16px; }
           .page-header { flex-direction: column; gap: 12px; }
           .filter-card { flex-direction: column; gap: 12px; padding: 12px; }
