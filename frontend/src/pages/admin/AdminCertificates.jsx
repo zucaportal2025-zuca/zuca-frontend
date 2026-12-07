@@ -11,7 +11,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
 
 export default function AdminCertificates() {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('executives'); // 'executives' or 'members'
+  const [activeTab, setActiveTab] = useState('executives'); 
   const [users, setUsers] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
@@ -19,13 +19,14 @@ export default function AdminCertificates() {
   // Selection state
   const [selectedUsers, setSelectedUsers] = useState([]);
   
-  // Custom roles state (for manual assignment)
-  const [customRoles, setCustomRoles] = useState({}); // { userId: "Role Name" }
+  // Custom roles and years state
+  const [customRoles, setCustomRoles] = useState({});
+  const [customYears, setCustomYears] = useState({}); 
 
-  // Loading state for buttons
+  // Loading state
   const [downloadingId, setDownloadingId] = useState(null);
-  const [zipCount, setZipCount] = useState(0); // State for counting down
-  const timerRef = useRef(null); // Ref for the timer
+  const [zipCount, setZipCount] = useState(0);
+  const timerRef = useRef(null);
 
   // Modals state
   const [previewUser, setPreviewUser] = useState(null);
@@ -36,6 +37,8 @@ export default function AdminCertificates() {
   const [sharingUser, setSharingUser] = useState(null);
   const [shareCaption, setShareCaption] = useState('');
 
+  const currentYear = new Date().getFullYear().toString(); 
+
   const getHeaders = () => {
     let token = localStorage.getItem('token');
     if (!token) {
@@ -44,7 +47,6 @@ export default function AdminCertificates() {
     return { Authorization: `Bearer ${token}` };
   };
 
-  // Fetch data based on active tab
   useEffect(() => {
     const fetchUsers = async () => {
       setLoading(true);
@@ -92,6 +94,10 @@ export default function AdminCertificates() {
     setCustomRoles(prev => ({ ...prev, [userId]: role }));
   };
 
+  const handleYearChange = (userId, year) => {
+    setCustomYears(prev => ({ ...prev, [userId]: year }));
+  };
+
   // --- PREVIEW ---
   const openPreview = async (user) => {
     setPreviewUser(user);
@@ -100,10 +106,11 @@ export default function AdminCertificates() {
     setNumPages(null);
     
     const roleToUse = customRoles[user.id] !== undefined ? customRoles[user.id] : user.role;
+    const yearToUse = customYears[user.id] !== undefined ? customYears[user.id] : currentYear;
 
     try {
       const response = await axios.get(
-        `${BASE_URL}/api/certificates/generate/${user.id}?customPosition=${encodeURIComponent(roleToUse)}`,
+        `${BASE_URL}/api/certificates/generate/${user.id}?customPosition=${encodeURIComponent(roleToUse)}&customYear=${encodeURIComponent(yearToUse)}`,
         { headers: getHeaders(), responseType: 'blob' }
       );
       const blob = new Blob([response.data], { type: 'application/pdf' });
@@ -129,9 +136,11 @@ export default function AdminCertificates() {
   const downloadSingle = async (user) => {
     setDownloadingId(user.id);
     const roleToUse = customRoles[user.id] !== undefined ? customRoles[user.id] : user.role;
+    const yearToUse = customYears[user.id] !== undefined ? customYears[user.id] : currentYear;
+    
     try {
       const response = await axios.get(
-        `${BASE_URL}/api/certificates/generate/${user.id}?customPosition=${encodeURIComponent(roleToUse)}`,
+        `${BASE_URL}/api/certificates/generate/${user.id}?customPosition=${encodeURIComponent(roleToUse)}&customYear=${encodeURIComponent(yearToUse)}`,
         { headers: getHeaders(), responseType: 'blob' }
       );
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -153,9 +162,8 @@ export default function AdminCertificates() {
     if (selectedUsers.length === 0) return alert("Please select at least one user.");
     
     setDownloadingId('bulk');
-    setZipCount(selectedUsers.length); // Start the countdown from the total selected
+    setZipCount(selectedUsers.length);
 
-    // Start an interval to count down visually
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => {
       setZipCount(prev => (prev > 1 ? prev - 1 : 1));
@@ -165,14 +173,14 @@ export default function AdminCertificates() {
       const user = users.find(u => u.id === id);
       return {
         id,
-        role: customRoles[id] !== undefined ? customRoles[id] : user?.role
+        role: customRoles[id] !== undefined ? customRoles[id] : user?.role,
+        year: customYears[id] !== undefined ? customYears[id] : currentYear
       };
     });
 
     try {
       const token = getHeaders().Authorization;
       
-      // Use native fetch for large binary files
       const response = await fetch(`${BASE_URL}/api/certificates/bulk-generate`, {
         method: 'POST',
         headers: {
@@ -196,9 +204,8 @@ export default function AdminCertificates() {
       const link = document.createElement('a');
       link.href = url;
       
-      // Read the exact filename set by the backend
       const disposition = response.headers.get('content-disposition');
-      let filename = 'ZUCA LEADERSHIP CERTIFICATES.zip'; // Fallback
+      let filename = 'ZUCA LEADERSHIP CERTIFICATES.zip';
       
       if (disposition && disposition.includes('filename=')) {
         filename = disposition.split('filename=')[1].replace(/"/g, '').trim();
@@ -221,7 +228,6 @@ export default function AdminCertificates() {
     }
   };
 
-  // Clean up timer on unmount
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -321,6 +327,7 @@ export default function AdminCertificates() {
                   </th>
                   <th>Member Details</th>
                   <th>Role / Position</th>
+                  <th>Year</th> {/* <-- NEW COLUMN */}
                   <th className="text-right">Actions</th>
                 </tr>
               </thead>
@@ -348,6 +355,16 @@ export default function AdminCertificates() {
                         placeholder="Enter role (e.g. Chairperson)"
                         value={customRoles[user.id] !== undefined ? customRoles[user.id] : user.role}
                         onChange={(e) => handleRoleChange(user.id, e.target.value)}
+                      />
+                    </td>
+                    <td> {/* <-- NEW YEAR INPUT */}
+                      <input 
+                        type="text" 
+                        className="role-input"
+                        style={{ width: '90px' }}
+                        placeholder="Year"
+                        value={customYears[user.id] !== undefined ? customYears[user.id] : currentYear}
+                        onChange={(e) => handleYearChange(user.id, e.target.value)}
                       />
                     </td>
                     <td className="text-right">
@@ -419,7 +436,7 @@ export default function AdminCertificates() {
                       <Page 
                         key={`page_${index + 1}`} 
                         pageNumber={index + 1} 
-                        width={Math.min(window.innerWidth - 80, 900)} 
+                        width={Math.min(window.innerWidth - 80, 700)} // <-- FIXED ZOOM
                         renderTextLayer={false}
                         renderAnnotationLayer={false}
                       />
