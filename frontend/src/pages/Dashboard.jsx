@@ -13,12 +13,13 @@ import {
   FiHome, FiCalendar, FiMessageCircle, FiHeart, FiMusic, FiImage, FiBook, FiGrid,
   FiMessageSquare, FiAlertCircle, FiSettings, FiLogOut, FiPhone, FiClock, FiMapPin,
   FiPlay, FiPause, FiMaximize2, FiArrowRight, FiUsers, FiMoreHorizontal, FiCheck, FiUpload, FiDownload, FiShare2, FiCopy, FiTrash, FiEdit2, FiSearch, FiFilter, FiFileText,
-  FiDollarSign, FiClipboard, FiTrash2, FiUser, FiXCircle, FiCheckCircle, FiInfo, FiLink, FiExternalLink, FiGlobe, FiChevronDown, FiChevronUp, FiArrowLeft, FiArrowUp, FiArrowDown, FiArrowRightCircle, FiArrowLeftCircle,FiGift, FiActivity,
+  FiDollarSign, FiClipboard, FiTrash2, FiUser, FiXCircle, FiCheckCircle, FiInfo, FiLink, FiExternalLink, FiGlobe, FiChevronDown, FiChevronUp, FiArrowLeft, FiArrowUp, FiArrowDown, FiArrowRightCircle, FiArrowLeftCircle,FiGift, FiActivity, FiCreditCard
 } from "react-icons/fi";
 import { FaFilePdf, FaHandHoldingHeart, FaHeart, FaGlobe ,FaWhatsapp, FaBirthdayCake  } from "react-icons/fa";
 import { MdWavingHand } from "react-icons/md";
 import { color } from "framer-motion";
 import Cropper from 'react-easy-crop';
+import MemberIDCard from "../components/MemberIDCard";
 
 
 
@@ -570,6 +571,8 @@ export default function Dashboard() {
   const [settings, setSettings] = useState(false);
   const [pendingCover, setPendingCover] = useState(null);
   const evRef = useRef(null);
+  const cardRef = useRef(null);
+  const [idCardOpen, setIdCardOpen] = useState(false);   
     const [viewImage, setViewImage] = useState(null);
   const [pendingProfile, setPendingProfile] = useState(null);
     const [crop, setCrop] = useState({ x: 0, y: 0 });
@@ -1036,6 +1039,8 @@ const nextEventText = nextEvent
           </div>
         </div>
 
+        
+
         <div className="zd-actions">
          <button onClick={() => navigate("/tools/pdf")} className="zd-act">
   <FaFilePdf color="red" size={19} /><span> PDF tools</span>
@@ -1054,6 +1059,52 @@ const nextEventText = nextEvent
           <button onClick={logout} className="zd-act danger">
             <FiLogOut size={19} /><span>Exit</span>
           </button>
+        
+        </div>
+
+           {/* ⬇️ ADD: collapsible ID card here, after action buttons */}
+        <div className="zd-idcard-collapse">
+          <button
+            type="button"
+            className="zd-idcard-toggle"
+            onClick={() => setIdCardOpen((o) => !o)}
+            aria-expanded={idCardOpen}
+            aria-controls="zd-idcard-panel"
+          >
+            <span className="zd-idcard-toggle-left">
+              <FiCreditCard size={16} />
+              <span style={{ color: "black" }}>
+  {user?.fullName ? `${user.fullName.split(' ')[0]}'s ZUCA ID Card` : "My ZUCA ID Card"}
+</span>
+
+            </span>
+            <span
+              className={`zd-idcard-chevron ${idCardOpen ? "is-open" : ""}`}
+              aria-hidden="true"
+            >
+              <FiChevronDown size={18} />
+            </span>
+          </button>
+
+          <div
+            id="zd-idcard-panel"
+            className="zd-idcard-panel"
+            style={{ display: idCardOpen ? "block" : "none" }}
+          >
+            <div style={{ display: "flex", justifyContent: "center", padding: "12px 0 16px" }}>
+              <MemberIDCard
+                user={user}
+                profileImage={
+                  user?.profileImage
+                    ? user.profileImage.startsWith("http")
+                      ? user.profileImage
+                      : `${BASE_URL}/${user.profileImage}`
+                    : null
+                }
+                cardRef={cardRef}
+              />
+            </div>
+          </div>
         </div>
         <br />
 
@@ -1217,6 +1268,7 @@ const nextEventText = nextEvent
            
 
             <section>
+
               <div className="zd-sh">
                 <h3>Upcoming events</h3>
                 <div>
@@ -3304,6 +3356,60 @@ body,
   .zd-stats > * {
     padding: 7px 8px;
   }
+}
+
+/* Collapsible ID card on the dashboard */
+.zd-idcard-collapse {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  margin: 16px 16px -5px;      
+  max-width: 720px;           
+
+  overflow: hidden;
+}
+
+.zd-idcard-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+  text-align: left;
+}
+
+.zd-idcard-toggle:hover {
+  background: #f8fafc;
+}
+ 
+.zd-idcard-toggle-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.zd-idcard-chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  transition: transform 0.2s ease;
+}
+
+.zd-idcard-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.zd-idcard-panel {
+  border-top: 1px solid #f1f5f9;
+  background: #f8fafc;
 }
 
 /* Respect reduced-motion preferences */

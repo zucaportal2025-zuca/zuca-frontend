@@ -202,7 +202,7 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
         </div>
         <div style={styles.cardDetailRow}>
           <span style={styles.cardDetailLabel}>Email :</span>
-          <span style={{ ...styles.cardDetailValue, fontSize: "clamp(6px, 2.33cqw, 14px)" }}>
+          <span style={{ ...styles.cardDetailValue, fontSize: "clamp(7px, 4.33cqw, 11px)" }}>
             {user?.email || "N/A"}
           </span>
         </div>
