@@ -1027,8 +1027,8 @@ const nextEventText = nextEvent
               aria-label="Manage profile and birthday"
               title="Manage profile and birthday"
             >
-              <FiSettings size={14} />
-              <span>Profile &amp; Birthday</span>
+              <FiSettings size={17} />
+              <span>Profile &amp; Birthday Settings</span>
               <FiChevronRight size={14} />
             </button>
           </div>
