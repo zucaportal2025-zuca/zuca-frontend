@@ -18,6 +18,7 @@ import ProfileImageCropper from "../components/ProfileImageCropper";
 import FingerprintRegistration from "../components/FingerprintRegistration";
 import { FaFingerprint, FaUniversity } from "react-icons/fa";
 import BirthdaySettings from "../components/BirthdaySettings";
+import MemberIDCard from "../components/MemberIDCard";
 
 const guiltMessages = [
   "You'll miss the beautiful choir hymns...",
@@ -1436,129 +1437,74 @@ function ProfileSettings({ user, onUserUpdate }) {
                     icon={<FiCreditCard color="black" size={16} />}
                   >
                     <div style={idStyles.cardWrap}>
-                      <div style={idStyles.card} ref={cardRef}>
-                        <div style={idStyles.cardDeco1} aria-hidden="true" />
-                        <div style={idStyles.cardDeco2} aria-hidden="true" />
-                        <div style={idStyles.cardGrid} aria-hidden="true" />
-
-                        <div style={idStyles.cardTop}>
-                          <span style={idStyles.cardBrand}>ZUCA</span>
-                          <span style={idStyles.cardTag}>MEMBER ID</span>
-                        </div>
-
-                        <div style={idStyles.cardPerson}>
-                          <div style={idStyles.cardAvatar}>
-                            {profileImage ? (
-                              <img
-                                src={profileImage}
-                                alt={user?.fullName}
-                                style={idStyles.cardAvatarImg}
-                              />
-                            ) : (
-                              <img
-                                src={zucaLogo}
-                                alt="ZUCA"
-                                style={idStyles.cardAvatarLogo}
-                              />
-                            )}
-                          </div>
-
-                          <div style={idStyles.cardPersonInfo}>
-                            <p style={idStyles.cardCaption}>Registered Member</p>
-                            <h3 style={idStyles.cardName}>
-                              {user?.fullName || "Member"}
-                            </h3>
-                            <p style={idStyles.cardNumber}>
-                              {user?.membership_number || "—"}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div style={idStyles.cardGrid2}>
-                          <div style={idStyles.cardField}>
-                            <p style={idStyles.cardFieldLabel}>Email</p>
-                            <p style={idStyles.cardFieldValue}>
-                              {user?.email || "—"}
-                            </p>
-                          </div>
-                          <div style={idStyles.cardField}>
-                            <p style={idStyles.cardFieldLabel}>Phone</p>
-                            <p style={idStyles.cardFieldValue}>
-                              {user?.phone || "—"}
-                            </p>
-                          </div>
-                          <div style={idStyles.cardField}>
-                            <p style={idStyles.cardFieldLabel}>Reg. No</p>
-                            <p style={idStyles.cardFieldValue}>
-                              {user?.admissionNumber || "Not provided"}
-                            </p>
-                          </div>
-                          <div style={idStyles.cardField}>
-                            <p style={idStyles.cardFieldLabel}>Role</p>
-                            <p style={idStyles.cardFieldValue}>
-                              {user?.role || "Member"}
-                            </p>
-                          </div>
-                          <div style={idStyles.cardField}>
-                            <p style={idStyles.cardFieldLabel}>Jumuia</p>
-                            <p style={idStyles.cardFieldValue}>
-                              {user?.homeJumuia?.name || "Not assigned"}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div style={idStyles.cardFooter}>
-                          <div>
-                            <p style={idStyles.cardFooterLabel}>Member since</p>
-                            <p style={idStyles.cardFooterValue}>
-                              {user?.createdAt
-                                ? new Date(user.createdAt).getFullYear()
-                                : new Date().getFullYear()}
-                            </p>
-                          </div>
-                          <img
-                            src={zucaLogo}
-                            alt=""
-                            style={idStyles.cardWatermark}
-                          />
-                        </div>
-                      </div>
+                      {/* NEW ID CARD COMPONENT */}
+                      <MemberIDCard 
+                        user={user} 
+                        profileImage={profileImage} 
+                        cardRef={cardRef} 
+                      />
 
                       <div style={idStyles.actions}>
                         <button
                           type="button"
-                          onClick={async () => {
-                            if (!cardRef.current) return;
-                            try {
-                              setSuccess("Generating PDF...");
-                              
-                              // 1. Take a snapshot of the card
-                              const canvas = await html2canvas(cardRef.current, {
-                                scale: 2, // High resolution
-                                useCORS: true, // For images
-                                backgroundColor: null,
-                              });
+                                   onClick={async () => {
+  if (!cardRef.current) return;
+  try {
+    setSuccess("Generating PDF...");
 
-                              // 2. Setup the PDF
-                              const imgData = canvas.toDataURL("image/png");
-                              const pdf = new jsPDF({
-                                orientation: "landscape",
-                                unit: "px",
-                                format: [canvas.width, canvas.height],
-                              });
+    const node = cardRef.current;
 
-                              // 3. Add the image and save
-                              pdf.addImage(imgData, "PNG", 0, 0, canvas.width, canvas.height);
-                              pdf.save(`${user?.fullName || "Member"}_ZUCA_ID.pdf`);
-                              
-                              setSuccess("ID card downloaded successfully!");
-                              setTimeout(() => setSuccess(""), 3000);
-                            } catch (err) {
-                              console.error("PDF generation error:", err);
-                              setError("Failed to generate PDF.");
-                              setTimeout(() => setError(""), 3000);
-                            }
-                          }}
+    // Wait for any in-flight images (bg + avatar) to finish decoding
+    // so html2canvas doesn't capture a half-loaded card.
+    const imgs = Array.from(node.querySelectorAll("img"));
+    await Promise.all(
+      imgs.map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise((res) => {
+              img.onload = img.onerror = () => res();
+            })
+      )
+    );
+
+    // 4x supersampling → crisp text at print size
+    const canvas = await html2canvas(node, {
+      scale: 4,
+      useCORS: true,
+      allowTaint: false,
+      backgroundColor: "#ffffff",
+      logging: false,
+      // Match the node's own layout size so nothing is re-flowed
+      width: node.offsetWidth,
+      height: node.offsetHeight,
+      windowWidth: node.scrollWidth,
+      windowHeight: node.scrollHeight,
+    });
+
+    const cardW = node.offsetWidth;
+    const cardH = node.offsetHeight;
+    const ratio = cardW / cardH;
+
+    const pdf = new jsPDF({
+      orientation: ratio >= 1 ? "landscape" : "portrait",
+      unit: "px",
+      format: [cardW, cardH],
+      compress: true,
+    });
+
+    // JPEG at 0.95 keeps file size sane; PNG is sharper but 3–5x bigger
+    const imgData = canvas.toDataURL("image/jpeg", 0.95);
+    pdf.addImage(imgData, "JPEG", 0, 0, cardW, cardH, undefined, "FAST");
+    pdf.save(`${user?.fullName || "Member"}_ZUCA_ID.pdf`);
+
+    setSuccess("ID card downloaded successfully!");
+    setTimeout(() => setSuccess(""), 3000);
+  } catch (err) {
+    console.error("PDF generation error:", err);
+    setError("Failed to generate PDF.");
+    setTimeout(() => setError(""), 3000);
+  }
+}}
                           style={idStyles.actionBtnPrimary}
                         >
                           <FiPrinter size={14} />
@@ -2879,6 +2825,8 @@ const dz = {
    MY ID — card styles
 ================================================================ */
 
+
+
 const idStyles = {
   cardWrap: {
     display: "flex",
@@ -2886,232 +2834,6 @@ const idStyles = {
     gap: 18,
     alignItems: "center",
   },
-
-  card: {
-    position: "relative",
-    width: "100%",
-    maxWidth: 520,
-    borderRadius: 16,
-    padding: "18px 20px 16px",
-    background: "linear-gradient(135deg, #19385f 0%, #102847 55%, #0d203b 100%)",
-    border: "1px solid #28486f",
-    color: "#fff",
-    overflow: "hidden",
-    boxShadow: "0 14px 30px rgba(20,44,76,0.18)",
-    boxSizing: "border-box",
-  },
-
-  cardDeco1: {
-    position: "absolute",
-    top: -80,
-    right: -60,
-    width: 180,
-    height: 180,
-    border: "1px solid rgba(255,255,255,0.1)",
-    borderRadius: "50%",
-    boxShadow:
-      "0 0 0 20px rgba(255,255,255,0.025), 0 0 0 40px rgba(255,255,255,0.02)",
-    pointerEvents: "none",
-  },
-
-  cardDeco2: {
-    position: "absolute",
-    right: -40,
-    bottom: -80,
-    width: 160,
-    height: 160,
-    border: "1px solid rgba(255,255,255,0.08)",
-    borderRadius: "50%",
-    pointerEvents: "none",
-  },
-
-  cardGrid: {
-    position: "absolute",
-    inset: 0,
-    opacity: 0.16,
-    backgroundImage:
-      "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.5) 1px, transparent 0)",
-    backgroundSize: 20,
-    pointerEvents: "none",
-  },
-
-  cardTop: {
-    position: "relative",
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-    paddingBottom: 14,
-    borderBottom: "1px solid rgba(255,255,255,0.14)",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-
-  cardBrand: {
-    fontSize: 12,
-    fontWeight: 800,
-    letterSpacing: "2.4px",
-    color: "rgba(255,255,255,0.9)",
-  },
-
-  cardTag: {
-    fontSize: 9.5,
-    fontWeight: 700,
-    letterSpacing: "1.8px",
-    color: "rgba(255,255,255,0.5)",
-    padding: "4px 8px",
-    border: "1px solid rgba(255,255,255,0.18)",
-    borderRadius: 999,
-    whiteSpace: "nowrap",
-  },
-
-  cardPerson: {
-    position: "relative",
-    display: "flex",
-    alignItems: "center",
-    gap: 14,
-    paddingBottom: 16,
-    flexWrap: "wrap",
-  },
-
-  cardAvatar: {
-    width: 72,
-    height: 84,
-    flexShrink: 0,
-    borderRadius: 10,
-    overflow: "hidden",
-    background: "#fff",
-    border: "1px solid rgba(255,255,255,0.35)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  cardAvatarImg: {
-    width: "100%",
-    height: "100%",
-    objectFit: "cover",
-  },
-
-  cardAvatarLogo: {
-    width: "70%",
-    height: "70%",
-    objectFit: "contain",
-  },
-
-  cardPersonInfo: {
-    minWidth: 0,
-    flex: "1 1 180px",
-  },
-
-  cardCaption: {
-    margin: "0 0 4px",
-    fontSize: 8.5,
-    fontWeight: 700,
-    letterSpacing: "0.12em",
-    textTransform: "uppercase",
-    color: "#b9c9de",
-  },
-
-  cardName: {
-    margin: 0,
-    fontSize: 17,
-    fontWeight: 800,
-    color: "#fff",
-    lineHeight: 1.3,
-    whiteSpace: "normal",
-    overflowWrap: "break-word",
-    wordBreak: "normal",
-    hyphens: "none",
-    maxWidth: "100%",
-  },
-
-  cardNumber: {
-    margin: "6px 0 0",
-    fontSize: 12,
-    fontWeight: 700,
-    fontFamily:
-      "'SF Mono', 'Menlo', 'Consolas', 'Liberation Mono', monospace",
-    color: "#d6e3f4",
-    letterSpacing: "0.06em",
-    whiteSpace: "normal",
-    overflowWrap: "break-word",
-    wordBreak: "normal",
-    maxWidth: "100%",
-  },
-
-  cardGrid2: {
-    position: "relative",
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-    gap: "12px 18px",
-    paddingTop: 12,
-    borderTop: "1px solid rgba(255,255,255,0.14)",
-  },
-
-  cardField: {
-    minWidth: 0,
-    display: "flex",
-    flexDirection: "column",
-    gap: 3,
-  },
-
-  cardFieldLabel: {
-    margin: 0,
-    fontSize: 8,
-    fontWeight: 700,
-    letterSpacing: "0.1em",
-    textTransform: "uppercase",
-    color: "#aebfd5",
-  },
-
-  cardFieldValue: {
-    margin: 0,
-    fontSize: 11.5,
-    fontWeight: 700,
-    color: "#fff",
-    lineHeight: 1.35,
-    whiteSpace: "normal",
-    overflowWrap: "break-word",
-    wordBreak: "normal",
-    hyphens: "none",
-    maxWidth: "100%",
-  },
-
-  cardFooter: {
-    position: "relative",
-    display: "flex",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    gap: 10,
-    marginTop: 14,
-    paddingTop: 12,
-    borderTop: "1px solid rgba(255,255,255,0.14)",
-  },
-
-  cardFooterLabel: {
-    margin: "0 0 3px",
-    fontSize: 8,
-    fontWeight: 700,
-    letterSpacing: "0.1em",
-    textTransform: "uppercase",
-    color: "#aebfd5",
-  },
-
-  cardFooterValue: {
-    margin: 0,
-    fontSize: 11,
-    fontWeight: 700,
-    color: "#fff",
-  },
-
-  cardWatermark: {
-    width: 26,
-    height: 26,
-    objectFit: "contain",
-    opacity: 0.8,
-  },
-
   actions: {
     display: "flex",
     gap: 10,
@@ -3119,7 +2841,6 @@ const idStyles = {
     justifyContent: "center",
     width: "100%",
   },
-
   actionBtnPrimary: {
     display: "inline-flex",
     alignItems: "center",
@@ -3134,7 +2855,6 @@ const idStyles = {
     cursor: "pointer",
     boxShadow: "0 6px 14px -6px rgba(15, 23, 42, 0.5)",
   },
-
   actionBtnSecondary: {
     display: "inline-flex",
     alignItems: "center",
@@ -3148,7 +2868,6 @@ const idStyles = {
     color: "#475569",
     cursor: "pointer",
   },
-
   hint: {
     margin: 0,
     fontSize: 12,
@@ -3159,5 +2878,4 @@ const idStyles = {
     overflowWrap: "break-word",
   },
 };
-
 export default ProfileSettings;
