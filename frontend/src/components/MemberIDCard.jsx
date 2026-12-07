@@ -186,10 +186,36 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
           </span>
         </div>
         <div style={styles.cardDetailRow}>
-          <span style={styles.cardDetailLabel}>Email :</span>
-          <span style={{ ...styles.cardDetailValue, fontSize: "clamp(7px, 4.33cqw, 11px)" }}>
-            {user?.email || "N/A"}
-          </span>
+         <div
+  style={{
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
+    gap: "4px",
+  }}
+>
+  <span style={{ ...styles.cardDetailLabel, whiteSpace: "nowrap", flexShrink: 0 }}>
+    Email :
+  </span>
+  <span
+    style={{
+      ...styles.cardDetailValue,
+      whiteSpace: "nowrap",
+      overflow: "visible",
+      textOverflow: "clip",
+      textAlign: "right",
+      marginLeft: "auto",
+      // Shrinks smoothly based on character count without needing cqw
+      fontSize: user?.email
+        ? `${Math.min(11, Math.max(6.5, 220 / user.email.length))}px`
+        : "11px",
+    }}
+  >
+    {user?.email || "N/A"}
+  </span>
+</div>
+
         </div>
         <div style={styles.cardDetailRow}>
           <span style={styles.cardDetailLabel}>Phone :</span>
