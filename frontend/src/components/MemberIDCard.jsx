@@ -5,9 +5,6 @@ const CARD_BG_URL =
   "https://dcxuxitorpfujfbtyhhn.supabase.co/storage/v1/object/public/certificates/ZUCA%20MEMBER%20ID.png";
 
 export default function MemberIDCard({ user, profileImage, cardRef }) {
-  // Container width drives every internal size. 600 = design reference width.
-  // On a 320px phone the card is ~290px → scale ~0.48, so text shrinks proportionally
-  // instead of clipping. On desktop it caps at the design size.
   const styles = {
     card: {
       position: "relative",
@@ -23,11 +20,9 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
       boxSizing: "border-box",
       overflow: "hidden",
       fontFamily: "'Inter', sans-serif",
-      // Make the card a size container so children can use cqw units
       containerType: "inline-size",
     },
 
-    // ---------- Profile Picture (Right) ----------
     cardAvatar: {
       position: "absolute",
       top: "25%",
@@ -54,7 +49,6 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
       objectFit: "contain",
     },
 
-    // ---------- Header (title + rule) ----------
     cardPersonInfo2: {
       position: "absolute",
       top: "15.6%",
@@ -66,9 +60,8 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
     },
     cardTitle: {
       margin: 0,
-      // 15px at 600px card width → 2.5cqw. Clamp for very small/large.
       fontSize: "clamp(8px, 2.5cqw, 15px)",
-      marginTop: "-2.83cqw", // was -17px, now proportional
+      marginTop: "-2.83cqw",
       color: "#010153",
       fontWeight: 900,
       whiteSpace: "nowrap",
@@ -81,7 +74,6 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
       margin: "2px 0 0 -23%",
     },
 
-    // ---------- Name (Left) ----------
     cardPersonInfo: {
       position: "absolute",
       top: "19%",
@@ -93,7 +85,6 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
     },
     cardName: {
       margin: 0,
-      // 28px at 600px → 4.67cqw
       fontSize: "clamp(12px, 4.67cqw, 28px)",
       fontWeight: 900,
       color: "#0f172a",
@@ -104,7 +95,6 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
       wordBreak: "break-word",
     },
 
-    // ---------- Details (Bottom Left) ----------
     cardDetailsBox: {
       position: "absolute",
       bottom: "19%",
@@ -112,14 +102,12 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
       width: "55%",
       display: "flex",
       flexDirection: "column",
-      // 10px gap at 600px → 1.67cqw
       gap: "clamp(3px, 1.67cqw, 10px)",
     },
     cardDetailRow: {
       display: "flex",
       justifyContent: "space-between",
       alignItems: "center",
-      // 16px at 600px → 2.67cqw
       fontSize: "clamp(7px, 2.67cqw, 16px)",
       fontWeight: 700,
       color: "#000000",
@@ -131,14 +119,12 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
     cardDetailLabel: {
       color: "#050016",
       textTransform: "uppercase",
-      // 15px at 600px → 2.5cqw
       fontSize: "clamp(6.5px, 2.5cqw, 15px)",
       letterSpacing: "0.05em",
       whiteSpace: "nowrap",
       flexShrink: 0,
     },
     cardDetailValue: {
-      // long emails/phones must shrink, not overflow
       minWidth: 0,
       overflow: "hidden",
       textOverflow: "ellipsis",
@@ -156,7 +142,6 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
             src={profileImage}
             alt={user?.fullName}
             style={styles.cardAvatarImg}
-            crossOrigin="anonymous"
           />
         ) : (
           <img src={zucaLogo} alt="ZUCA" style={styles.cardAvatarLogo} />
