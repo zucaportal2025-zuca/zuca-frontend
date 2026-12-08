@@ -2,7 +2,7 @@ import React from "react";
 import zucaLogo from "../assets/zuca-logo.png";
 
 const CARD_BG_URL =
-  "https://dcxuxitorpfujfbtyhhn.supabase.co/storage/v1/object/public/certificates/ZETECH%20UNIVERSITY%20CATHOLIC.png";
+  "https://dcxuxitorpfujfbtyhhn.supabase.co/storage/v1/object/public/certificates/ZETECH%20UNIVERSITY%20CATHOLIC%20(1).png";
 
 export default function MemberIDCard({ user, profileImage, cardRef }) {
   const styles = {
