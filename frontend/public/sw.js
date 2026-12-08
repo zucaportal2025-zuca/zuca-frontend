@@ -164,7 +164,7 @@ async function getTokenFromCache() {
 async function showSyncNotification(synced, total) {
   await self.registration.showNotification('✅ ZUCA Attendance Synced', {
     body: `${synced} of ${total} offline check-in(s) have been synced.`,
-    icon: '/app-icon-original.png',
+    icon: '/icons/android-chrome-192x192.png',
     badge: '/favicon.ico',
     vibrate: [200, 100, 200],
     data: { url: '/member/attendance' }
@@ -257,9 +257,9 @@ self.addEventListener('fetch', (event) => {
        url.pathname.includes('.css') || 
        url.pathname.includes('.png') || 
        url.pathname.includes('.jpg') ||
-       url.pathname.includes('.jpeg') ||
-       url.pathname.includes('.svg') ||
-       url.pathname.includes('.webp') ||
+       url.pathname.includes('.jpeg') || 
+       url.pathname.includes('.svg') || 
+       url.pathname.includes('.webp') || 
        url.pathname.includes('.ico'))) {
     
     event.respondWith(
@@ -283,7 +283,7 @@ self.addEventListener('push', (event) => {
   let title = 'ZUCA Portal';
   let options = {
     body: 'New notification',
-    icon: '/android-chrome-192x192.png',
+    icon: '/icons/android-chrome-192x192.png',
     badge: '/favicon.ico',
     vibrate: [200, 100, 200],
     requireInteraction: true,
