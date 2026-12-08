@@ -24,12 +24,6 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "/zuca-logo.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
     }
   ],
   "screenshots": [],
@@ -39,28 +33,28 @@
       "short_name": "Home",
       "description": "Go to dashboard",
       "url": "/dashboard",
-      "icons": [{ "src": "/zuca-logo.png", "sizes": "512x512" }]
+      "icons": [{ "src": "/android-chrome-512x512.png", "sizes": "512x512" }]
     },
     {
       "name": "Gallery",
       "short_name": "Gallery",
       "description": "View media gallery",
       "url": "/gallery",
-      "icons": [{ "src": "/zuca-logo.png", "sizes": "512x512" }]
+      "icons": [{ "src": "/android-chrome-512x512.png", "sizes": "512x512" }]
     },
     {
       "name": "Liturgical Calendar",
       "short_name": "Calendar",
       "description": "View mass and readings",
       "url": "/liturgical-calendar",
-      "icons": [{ "src": "/zuca-logo.png", "sizes": "512x512" }]
+      "icons": [{ "src": "/android-chrome-512x512.png", "sizes": "512x512" }]
     },
     {
       "name": "Announcements",
       "short_name": "News",
       "description": "Latest announcements",
       "url": "/announcements",
-      "icons": [{ "src": "/zuca-logo.png", "sizes": "512x512" }]
+      "icons": [{ "src": "/android-chrome-512x512.png", "sizes": "512x512" }]
     }
   ],
   "related_applications": [],
