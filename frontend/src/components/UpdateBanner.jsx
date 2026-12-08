@@ -22,7 +22,7 @@ export default function UpdateBanner() {
   useEffect(() => {
     setName(getFirstName());
     setShow(true);
-    const timer = setTimeout(() => setShow(false), 60000);
+    const timer = setTimeout(() => setShow(false), 10000);
 
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
@@ -66,34 +66,41 @@ export default function UpdateBanner() {
   return (
     <div style={{
       position: "fixed",
-      bottom: window.innerWidth < 768 ? 90 : 20,
+      bottom: "calc(16px + env(safe-area-inset-bottom, 0px))",
       left: "50%",
       transform: "translateX(-50%)",
+      width: "fit-content",
+      maxWidth: "min(92vw, 680px)",
       background: isUpdating
         ? "#1e40af"
         : isOnline
           ? "#0f172a"
           : "#b91c1c",
       color: "white",
-      padding: "12px 24px",
-      borderRadius: "12px",
+      padding: "10px 16px",
+      borderRadius: "14px",
       boxShadow: "0 10px 25px rgba(0,0,0,0.2)",
       zIndex: 99999,
-      fontSize: "14px",
+      fontSize: "13px",
       fontWeight: 500,
       display: "flex",
-      alignItems: "center",
+      alignItems: "flex-start",
       gap: "10px",
-      maxWidth: "calc(100vw - 32px)"
+      lineHeight: 1.4,
+      boxSizing: "border-box"
     }}>
-      {isUpdating ? (
-        <FaSyncAlt style={{ animation: "spin 1s linear infinite" }} />
-      ) : isOnline ? (
-        <FiWifi />
-      ) : (
-        <FiWifiOff />
-      )}
-      <span>{message}</span>
+      <span style={{ display: "flex", alignItems: "center", flexShrink: 0, marginTop: 1 }}>
+        {isUpdating ? (
+          <FaSyncAlt style={{ animation: "spin 1s linear infinite" }} />
+        ) : isOnline ? (
+          <FiWifi />
+        ) : (
+          <FiWifiOff />
+        )}
+      </span>
+      <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", wordBreak: "break-word" }}>
+        {message}
+      </span>
       <style>{`@keyframes spin { 100% { transform: rotate(360deg); } }`}</style>
     </div>
   );
