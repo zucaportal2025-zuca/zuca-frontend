@@ -164,7 +164,7 @@ async function getTokenFromCache() {
 async function showSyncNotification(synced, total) {
   await self.registration.showNotification('✅ ZUCA Attendance Synced', {
     body: `${synced} of ${total} offline check-in(s) have been synced.`,
-    icon: '/android-chrome-192x192.png',
+    icon: '/app-icon-original.png',
     badge: '/favicon.ico',
     vibrate: [200, 100, 200],
     data: { url: '/member/attendance' }
