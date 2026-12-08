@@ -1,5 +1,5 @@
 // ================== ZUCA SERVICE WORKER ==================
-const CACHE_NAME = 'zuca-v6';
+const CACHE_NAME = 'zuca-v2';
 const SYNC_TAG = 'sync-checkins';
 
 // URLs to cache on install
@@ -175,14 +175,21 @@ async function showSyncNotification(synced, total) {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   
-  // 🔴 ADD THIS: For HTML pages - allow offline loading
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(() => {
-        return caches.open(CACHE_NAME).then((cache) => {
-          return cache.match('/index.html');
-        });
-      })
+      fetch(event.request)
+        .then((response) => {
+          const responseClone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put('/index.html', responseClone);
+          });
+          return response;
+        })
+        .catch(() => {
+          return caches.open(CACHE_NAME).then((cache) => {
+            return cache.match('/index.html');
+          });
+        })
     );
     return;
   }

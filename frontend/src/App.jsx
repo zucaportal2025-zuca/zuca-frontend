@@ -20,6 +20,7 @@ import RoleRoute from "./components/RoleRoute";
 import JumuiaRoute from "./components/routing/JumuiaRoute";
 import Landing2 from "./pages/landing2";
 import Login from "./pages/Login";
+import UpdateBanner from "./components/UpdateBanner";
 
 /* ===== LAZY: public pages ===== */
 const Home = lazy(() => import("./pages/Home"));
@@ -418,15 +419,27 @@ function AppContent() {
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
 
-  /* ✅ SERVICE WORKER UPDATE DETECTION - SILENT MODE (unchanged) */
   useEffect(() => {
     if ("serviceWorker" in navigator) {
+      let refreshing = false;
+
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!refreshing) {
+          refreshing = true;
+          window.dispatchEvent(new Event("zuca-update-available"));
+          setTimeout(() => window.location.reload(), 3000);
+        }
+      });
+
       navigator.serviceWorker.ready.then((registration) => {
         if (registration.waiting) {
           registration.waiting.postMessage({ type: "SKIP_WAITING" });
         }
+
         registration.addEventListener("updatefound", () => {
           const newWorker = registration.installing;
+          if (!newWorker) return;
+          
           newWorker.addEventListener("statechange", () => {
             if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
               newWorker.postMessage({ type: "SKIP_WAITING" });
@@ -703,6 +716,8 @@ function AppContent() {
   return (
     <>
       <SEO />
+            <UpdateBanner />
+
 
       <Suspense fallback={<PageLoader />}>
         <Routes>

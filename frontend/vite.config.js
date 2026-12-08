@@ -7,14 +7,15 @@ export default defineConfig({
   plugins: [
     react(),
     viteCompression(),
-    VitePWA({
+       VitePWA({
       registerType: 'autoUpdate',
       strategies: 'injectManifest',
       srcDir: 'public',
       filename: 'sw.js',
       injectManifest: {
         injectionPoint: 'self.__WB_MANIFEST',
-        maximumFileSizeToCacheInBytes: 10 * 1024 * 1024, // 10 MiB — current bundle is ~7.53 MiB
+        maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
       },
       devOptions: { enabled: false },
       manifest: {
