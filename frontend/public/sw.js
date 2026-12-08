@@ -2,25 +2,29 @@
 const CACHE_NAME = 'zuca-v4';
 const SYNC_TAG = 'sync-checkins';
 
-// URLs to cache on install
-const urlsToCache = [
-  '/',
-  '/index.html',
-  '/site.webmanifest'
-];
-
 // ================== INSTALL ==================
 self.addEventListener('install', (event) => {
   console.log('[SW] Installing...');
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
+    caches.open(CACHE_NAME).then(async (cache) => {
       const allUrls = [
         '/',
         '/index.html',
         '/site.webmanifest',
         ...self.__WB_MANIFEST.map((e) => e.url),
       ];
-      return cache.addAll(allUrls);
+      
+      for (const url of allUrls) {
+        try {
+          const response = await fetch(url);
+          if (response.ok) {
+            await cache.put(url, response);
+          }
+        } catch (err) {
+          console.warn(`[SW] Failed to cache: ${url}`, err);
+        }
+      }
+      console.log('[SW] Caching complete');
     })
   );
   self.skipWaiting();
@@ -101,7 +105,6 @@ async function syncPendingCheckins() {
     
     console.log(`[SW] Background sync complete: ${synced} synced`);
     
-    // Notify all open windows
     const clients = await self.clients.matchAll();
     clients.forEach(client => {
       client.postMessage({
@@ -172,7 +175,7 @@ async function showSyncNotification(synced, total) {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   
-     if (event.request.mode === 'navigate') {
+  if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request, { cache: 'no-store' })
         .then((response) => {
@@ -182,39 +185,44 @@ self.addEventListener('fetch', (event) => {
           });
           return response;
         })
-        .catch(() => {
-          return caches.open(CACHE_NAME).then((cache) => {
-            return cache.match('/index.html').then((cachedResponse) => {
-              return cachedResponse || cache.match('/');
-            });
-          });
+        .catch(async () => {
+          const cache = await caches.open(CACHE_NAME);
+          const cachedResponse = await cache.match('/index.html');
+          if (cachedResponse) {
+            return cachedResponse;
+          }
+          const cachedRoot = await cache.match('/');
+          if (cachedRoot) {
+            return cachedRoot;
+          }
+          return new Response(
+            '<html><body><h1>Offline</h1><p>App not cached yet. Please visit online first.</p></body></html>',
+            { status: 200, headers: { 'Content-Type': 'text/html' } }
+          );
         })
     );
     return;
   }
-  // Cache auth token when user logs in
-if (url.pathname.includes('/api/login') && event.request.method === 'POST') {
-  event.respondWith(
-    fetch(event.request).then(async (response) => {
-      // ✅ ADD THIS TRY-CATCH (3 lines)
-      try {
-        const clone = response.clone();
-        const data = await clone.json();
-        if (data.token) {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put('/auth-token', new Response(JSON.stringify({ token: data.token })));
+
+  if (url.pathname.includes('/api/login') && event.request.method === 'POST') {
+    event.respondWith(
+      fetch(event.request).then(async (response) => {
+        try {
+          const clone = response.clone();
+          const data = await clone.json();
+          if (data.token) {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put('/auth-token', new Response(JSON.stringify({ token: data.token })));
+          }
+        } catch (err) {
+          console.log('[SW] Could not cache auth token (not JSON response)');
         }
-      } catch (err) {
-        // If JSON parsing fails (like HTML error page), just log and continue
-        console.log('[SW] Could not cache auth token (not JSON response)');
-      }
-      return response;
-    })
-  );
-  return;
-}
+        return response;
+      })
+    );
+    return;
+  }
   
-  // Cache attendance API requests for offline use
   if (url.pathname.includes('/api/attendance/active') || 
       url.pathname.includes('/api/attendance/sheet/')) {
     
@@ -244,7 +252,6 @@ if (url.pathname.includes('/api/login') && event.request.method === 'POST') {
     return;
   }
   
-  // For static assets (JS, CSS, images)
   if (event.request.method === 'GET' && 
       (url.pathname.includes('.js') || 
        url.pathname.includes('.css') || 
@@ -290,9 +297,9 @@ self.addEventListener('push', (event) => {
       title = payload.title || title;
       options.body = payload.body || options.body;
       options.data = {
-  ...(payload.data || {}),
-  url: payload.data?.url || payload.url || '/'
-};
+        ...(payload.data || {}),
+        url: payload.data?.url || payload.url || '/'
+      };
     } catch (err) {
       options.body = event.data.text() || options.body;
     }
@@ -303,13 +310,8 @@ self.addEventListener('push', (event) => {
 
 // ================== NOTIFICATION CLICK ==================
 const NOTIFICATION_URLS = {
-  // 📢 Announcements
   'announcement': '/announcements',
-  
-  // 🎮 Games
   'game_invite': '/games',
-  
-  // 💰 Contributions & Payments
   'contribution': '/contributions',
   'pledge_approved': '/contributions',
   'payment_added': '/contributions',
@@ -317,46 +319,24 @@ const NOTIFICATION_URLS = {
   'payment_received': '/contributions',
   'payment_failed': '/contributions',
   'jumuia_payment': '/contributions',
-  
-  // ⛪ Mass Programs
   'program': '/mass-programs',
-  
-  // 📅 Schedules & Events
   'schedule': '/schedules',
   'event_reminder': '/mass-programs',
-  
-  // 📋 Meeting Minutes
   'meeting_minutes_published': '/minutes',
   'meeting_minutes_comment': '/minutes',
-  
-  // 💬 Chat & Messenger
   'chat_mention': '/chat',
   'message': '/messenger',
-  
-  // 👑 Executive
   'executive_appointment': '/executive',
   'executive_removed': '/executive',
-  
-  // 📸 Gallery
   'new_media': '/gallery',
   'media_comment': '/gallery',
-  
-  // 👤 User
   'user_login': '/dashboard',
   'role_change': '/dashboard',
-  
-  // 📋 Treasurer
   'treasurer_note': '/treasurer/notes',
   'treasurer_report': '/treasurer/reports',
-  
-  // 🏠 Jumuia
   'jumuia_announcement': '/announcements',
   'jumuia_contribution': '/contributions',
-  
-  // 🔔 Test
   'test': '/dashboard',
-  
-  // 🎯 Default (fallback)
   'default': '/dashboard'
 };
 
@@ -366,42 +346,29 @@ self.addEventListener("notificationclick", (event) => {
   const url = event.notification.data?.url || "/dashboard";
 
   event.waitUntil((async () => {
-
     const windows = await self.clients.matchAll({
       type: "window",
       includeUncontrolled: true
     });
 
-    console.log("ALL CLIENTS");
-    windows.forEach(c => {
-      console.log({
-        url: c.url,
-        focused: c.focused,
-        visibilityState: c.visibilityState
+    const client = windows.find(c =>
+      c.url.startsWith(self.location.origin) &&
+      !c.url.endsWith("/sw.js")
+    );
+
+    if (client) {
+      await client.focus();
+      client.postMessage({
+        type: "OPEN_URL",
+        url
       });
-    });
-
-    // Find a real page
-   const client = windows.find(c =>
-  c.url.startsWith(self.location.origin) &&
-  !c.url.endsWith("/sw.js")
-);
-
-  if (client) {
-  await client.focus();
-
-  client.postMessage({
-    type: "OPEN_URL",
-    url
-  });
-
-  return;
-}
+      return;
+    }
 
     return self.clients.openWindow(url);
-
   })());
 });
+
 // ================== PUSH SUBSCRIPTION CHANGE ==================
 self.addEventListener('pushsubscriptionchange', (event) => {
   console.log('[SW] Push subscription changed');

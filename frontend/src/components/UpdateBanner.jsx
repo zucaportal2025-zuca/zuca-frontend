@@ -56,9 +56,9 @@ export default function UpdateBanner() {
         <>
           {isOnline ? <FiWifi /> : <FiWifiOff />}
           <span>
-            {isOnline 
-              ? `ZUCA Portal v3 — You are online.` 
-              : `ZUCA Portal v3 — You are offline. Some features may be limited.`}
+                        {isOnline 
+              ? `ZUCA Portal v4 — You are online.` 
+              : `ZUCA Portal v4 — You are offline. Some features may be limited.`}
           </span>
         </>
       )}
