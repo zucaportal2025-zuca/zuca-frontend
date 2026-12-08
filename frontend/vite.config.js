@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     react(),
     viteCompression(),
-       VitePWA({
+           VitePWA({
       registerType: 'autoUpdate',
       strategies: 'injectManifest',
       srcDir: 'public',
