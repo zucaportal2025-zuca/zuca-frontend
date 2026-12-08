@@ -1,5 +1,5 @@
 // ================== ZUCA SERVICE WORKER ==================
-const CACHE_NAME = 'zuca-v3';
+const CACHE_NAME = 'zuca-v4';
 const SYNC_TAG = 'sync-checkins';
 
 // URLs to cache on install
@@ -14,9 +14,10 @@ self.addEventListener('install', (event) => {
   console.log('[SW] Installing...');
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      // Combine hardcoded URLs with the injected build manifest
       const allUrls = [
-        ...urlsToCache,
+        '/',
+        '/index.html',
+        '/site.webmanifest',
         ...self.__WB_MANIFEST.map((e) => e.url),
       ];
       return cache.addAll(allUrls);
@@ -28,8 +29,6 @@ self.addEventListener('install', (event) => {
 // ================== ACTIVATE ==================
 self.addEventListener('activate', (event) => {
   console.log('[SW] Activating...');
-  
-  // Clean up old caches
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
@@ -40,10 +39,8 @@ self.addEventListener('activate', (event) => {
           }
         })
       );
-    })
+    }).then(() => self.clients.claim())
   );
-  
-  event.waitUntil(self.clients.claim());
 });
 
 // ================== BACKGROUND SYNC ==================
@@ -175,9 +172,9 @@ async function showSyncNotification(synced, total) {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   
-   if (event.request.mode === 'navigate') {
+     if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-store' })
         .then((response) => {
           const responseClone = response.clone();
           caches.open(CACHE_NAME).then((cache) => {

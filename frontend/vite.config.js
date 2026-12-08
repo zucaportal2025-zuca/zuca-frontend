@@ -17,6 +17,10 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
       },
+      workbox: {
+        cleanupOutdatedCaches: true,
+        ignoreURLParametersMatching: [/.*/],
+      },
       devOptions: { enabled: false },
       manifest: {
         name: "ZucaPortal",
