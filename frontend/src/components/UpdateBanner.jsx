@@ -55,7 +55,7 @@ export default function UpdateBanner() {
 
   if (!show) return null;
 
-  const version = `v${__APP_VERSION__.split(".")[0]}`;
+  const version = `v${__APP_VERSION__.split(".").slice(0, 2).join(".")}`;
 
   const message = isUpdating
     ? `Hold tight, ${name}. We're refreshing ZUCA Portal for you.`

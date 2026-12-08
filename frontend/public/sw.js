@@ -1,5 +1,5 @@
 // ================== ZUCA SERVICE WORKER ==================
-const CACHE_NAME = 'zuca-v4';
+const CACHE_NAME = 'zuca-v2-0-0';
 const SYNC_TAG = 'sync-checkins';
 
 // ================== INSTALL ==================
