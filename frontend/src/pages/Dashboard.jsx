@@ -949,9 +949,20 @@ const nextEventText = nextEvent
   >
     {user.profileImage ? (
       <img src={user.profileImage} alt={user.fullName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-    ) : (
-      <span>{first[0].toUpperCase()}</span>
-    )}
+   ) : (
+  <img
+    src={logo}
+    alt="ZUCA"
+    style={{
+      width: "100%",
+      height: "100%",
+      objectFit: "contain",
+      padding: "8px",
+      background: "#ffffff",
+      borderRadius: "50%",
+    }}
+  />
+)}
   </div>
   
   <i className="zd-on" />
@@ -2097,6 +2108,7 @@ const nextEventText = nextEvent
   padding:14px 16px;
   flex:1 1 100%;
   
+  
   min-width:0;
   flex-wrap:wrap;              /* 👈 allow button to drop below info */
 }
@@ -2112,7 +2124,8 @@ const nextEventText = nextEvent
   flex:0 0 auto;
   cursor:pointer;
   
-  margin-top: 27px;
+  
+  margin-top: 0px;
 }
 .zd-pav img,
 .zd-pav>span{
