@@ -5,9 +5,11 @@ import {
   FiPlay, FiThumbsUp, FiMessageCircle, FiShare2, FiBell,
   FiSearch, FiChevronLeft, FiChevronRight, FiCopy, FiCheck,
   FiEye, FiClock, FiUsers, FiRefreshCw, FiVideo, FiX, FiArrowLeft,
+  FiMinimize2,
 } from "react-icons/fi";
 import { FaYoutube, FaWhatsapp, FaFacebook, FaTwitter } from "react-icons/fa";
 import { publicApi } from "../api";
+import { useFloatingPlayer } from "../contexts/FloatingPlayerContext";
 
 const CACHE_TTL = 30 * 60 * 1000;
 const CHANNEL_ID = "UCJ7NvR5_ZUwhtM16sJY4anQ";
@@ -95,6 +97,7 @@ const upgradeThumb = (url) =>
   url ? url.replace("mqdefault.jpg", "hqdefault.jpg") : url;
 
 function UserYoutubeHub() {
+   const { openFloating, video: floatingVideo, isVisible: floatingVisible } = useFloatingPlayer();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [channel, setChannel] = useState(null);
@@ -102,7 +105,7 @@ function UserYoutubeHub() {
   const [isLive, setIsLive] = useState(false);
   const [liveVideo, setLiveVideo] = useState(null);
   const [selectedVideo, setSelectedVideo] = useState(null);
-
+  const [resumeTime, setResumeTime] = useState(0);
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [searchMode, setSearchMode] = useState("channel");
@@ -131,6 +134,8 @@ function UserYoutubeHub() {
   const suggestTimerRef = useRef(null);
   const searchWrapperRef = useRef(null);
   const suggestCacheRef = useRef(new Map());
+  const latestSelectedRef = useRef(null);
+    const watchIframeRef = useRef(null);
 
   const currentYear = new Date().getFullYear();
     const [upNextCount, setUpNextCount] = useState(8);
@@ -191,6 +196,55 @@ function UserYoutubeHub() {
   }, []);
 
   useEffect(() => { loadLatest(); }, [loadLatest]);
+
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash.startsWith("#watch=")) return;
+    const raw = hash.replace("#watch=", "");
+    const [id, tParam] = raw.split("&t=");
+    const t = parseInt(tParam, 10) || 0;
+    const found = videos.find((v) => v.id === id);
+    if (found) {
+      setSelectedVideo(found);
+      setResumeTime(t);
+    }
+  }, [videos]);
+
+  useEffect(() => {
+    latestSelectedRef.current = selectedVideo;
+  }, [selectedVideo]);
+
+  useEffect(() => {
+    return () => {
+      const v = latestSelectedRef.current;
+      if (!v) return;
+      const win = watchIframeRef.current?.contentWindow;
+      if (!win) {
+        openFloating(v);
+        return;
+      }
+      win.postMessage(
+        JSON.stringify({ event: "command", func: "getCurrentTime", args: [] }),
+        "*"
+      );
+      let t = 0;
+      const handler = (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          if (data.event === "infoDelivery" && data.info?.currentTime != null) {
+            t = Math.floor(data.info.currentTime);
+            window.removeEventListener("message", handler);
+            openFloating({ ...v, _startAt: t });
+          }
+        } catch {}
+      };
+      window.addEventListener("message", handler);
+      setTimeout(() => {
+        window.removeEventListener("message", handler);
+        openFloating({ ...v, _startAt: t });
+      }, 400);
+    };
+  }, [openFloating]);
     useEffect(() => {
     if (!selectedVideo) return;
     if (searchMode === "all") {
@@ -420,7 +474,14 @@ function UserYoutubeHub() {
 
   // ---------- Player ----------
   const openVideo = (video) => {
+    if (selectedVideo && selectedVideo.id !== video.id) {
+      openFloating(selectedVideo);
+    }
+
+        
+
     setSelectedVideo(video);
+    setResumeTime(0);
     setLiked(false);
     history.pushState({ ytVideo: video.id }, "", `#watch=${video.id}`);
     pageScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
@@ -640,10 +701,15 @@ function UserYoutubeHub() {
           <section className="yt-watch">
             <div className="yt-watch-main">
               <div className="yt-player-wrap">
-                {isRealYouTube(selectedVideo.id) ? (
+                {floatingVisible && floatingVideo && floatingVideo.id === selectedVideo.id ? (
+                  <div className="yt-player-placeholder">
+                    <p>▶ Playing in mini-player (bottom-right)</p>
+                  </div>
+                ) : isRealYouTube(selectedVideo.id) ? (
                   <iframe
-                    key={selectedVideo.id}
-                    src={`https://www.youtube.com/embed/${extractVideoId(selectedVideo.id)}?autoplay=1&rel=0&modestbranding=1`}
+                    ref={watchIframeRef}
+                    key={`${selectedVideo.id}-${resumeTime}`}
+                    src={`https://www.youtube.com/embed/${extractVideoId(selectedVideo.id)}?autoplay=1&rel=0&modestbranding=1&enablejsapi=1&start=${resumeTime}`}
                     title={selectedVideo.title}
                     frameBorder="0"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
@@ -682,6 +748,16 @@ function UserYoutubeHub() {
                 <div className="yt-watch-actions">
                   <button className={`yt-chip ${liked ? "active" : ""}`} onClick={() => setLiked((v) => !v)}>
                     <FiThumbsUp /> {liked ? "Liked" : "Like"}
+                  </button>
+                  <button
+                    className="yt-chip"
+                    onClick={() => {
+                      openFloating(selectedVideo);
+                      setSelectedVideo(null);
+                      if (window.location.hash.startsWith("#watch=")) history.back();
+                    }}
+                  >
+                    <FiMinimize2 /> Float
                   </button>
                   <button className="yt-chip" onClick={() => window.open(`https://www.youtube.com/watch?v=${extractVideoId(selectedVideo.id)}`, "_blank")}>
                     <FiMessageCircle /> Comment

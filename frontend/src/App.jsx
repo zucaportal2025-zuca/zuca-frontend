@@ -7,6 +7,8 @@ import BASE_URL from "./api";
 import "./index.css";
 import { initializeDark } from "./utils/darkReader";
 import { MessengerProvider } from "./contexts/MessengerContext";
+import { FloatingPlayerProvider } from "./contexts/FloatingPlayerContext";
+import FloatingPlayer from "./components/FloatingPlayer";
 
 /* ===== Notification managers (small, keep eager) ===== */
 import badgeManager from "./utils/badgeManager";
@@ -1056,6 +1058,7 @@ function AppContent() {
 
       {/* Overlays — lazy, but wrapped so they don't block page render */}
       <Suspense fallback={null}>
+        <FloatingPlayer />
         <UpdateNotification />
 
         {showAI && currentUser &&
@@ -1098,7 +1101,9 @@ function App() {
     <HelmetProvider>
       <BrowserRouter>
         <MessengerProvider>
-          <AppContent />
+          <FloatingPlayerProvider>
+            <AppContent />
+          </FloatingPlayerProvider>
         </MessengerProvider>
       </BrowserRouter>
     </HelmetProvider>
