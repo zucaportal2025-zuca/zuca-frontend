@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { FiX, FiMinimize2, FiMaximize2, FiExternalLink } from "react-icons/fi";
 import { useFloatingPlayer } from "../contexts/FloatingPlayerContext";
 import { useNavigate } from "react-router-dom";
-import { useRef } from "react";
+import { useRef, useEffect } from "react";
 
 const extractVideoId = (input) => {
   if (!input) return null;
@@ -24,40 +24,43 @@ export default function FloatingPlayer() {
     video, isVisible, isMinimized, position,
     closeFloating, minimize, expand,
     onDragStart, onDragMove, onDragEnd,
+    setLastTime, getLastTime,
   } = useFloatingPlayer();
   const navigate = useNavigate();
   const iframeRef = useRef(null);
 
-  if (!video) return null;
-  const vid = extractVideoId(video.id);
-
-  const goToWatchPage = async () => {
-    let t = 0;
-    try {
-      const win = iframeRef.current?.contentWindow;
-      if (win) {
+  useEffect(() => {
+    if (!isVisible || isMinimized) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    const poll = setInterval(() => {
+      try {
         win.postMessage(
           JSON.stringify({ event: "command", func: "getCurrentTime", args: [] }),
           "*"
         );
-        t = await new Promise((resolve) => {
-          const handler = (e) => {
-            try {
-              const data = JSON.parse(e.data);
-              if (data.event === "infoDelivery" && data.info?.currentTime != null) {
-                window.removeEventListener("message", handler);
-                resolve(Math.floor(data.info.currentTime));
-              }
-            } catch {}
-          };
-          window.addEventListener("message", handler);
-          setTimeout(() => {
-            window.removeEventListener("message", handler);
-            resolve(0);
-          }, 500);
-        });
-      }
-    } catch {}
+      } catch {}
+    }, 1000);
+    const handler = (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (data.event === "infoDelivery" && data.info?.currentTime != null) {
+          setLastTime(data.info.currentTime);
+        }
+      } catch {}
+    };
+    window.addEventListener("message", handler);
+    return () => {
+      clearInterval(poll);
+      window.removeEventListener("message", handler);
+    };
+  }, [isVisible, isMinimized, setLastTime]);
+
+  if (!video) return null;
+  const vid = extractVideoId(video.id);
+
+  const goToWatchPage = () => {
+    const t = Math.floor(getLastTime() || 0);
     navigate(`/youtube#watch=${vid}&t=${t}`);
   };
 
@@ -153,14 +156,17 @@ function FloatingPlayerStyles() {
         box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
         overflow: hidden;
         user-select: none;
+        touch-action: none;
       }
       .yt-float-min { width: 260px; }
       .yt-float-bar {
         display: flex; align-items: center; justify-content: space-between;
-        gap: 8px; padding: 6px 8px;
+        gap: 8px; padding: 10px 8px;
         background: #0f0f0f; color: #fff;
         cursor: move; touch-action: none;
         font-size: 12px; font-weight: 600;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
       }
       .yt-float-title {
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

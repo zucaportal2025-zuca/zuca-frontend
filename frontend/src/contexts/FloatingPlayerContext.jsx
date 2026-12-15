@@ -3,17 +3,18 @@ import { createContext, useContext, useState, useCallback, useRef } from "react"
 const FloatingPlayerContext = createContext(null);
 
 export function FloatingPlayerProvider({ children }) {
-  const [video, setVideo] = useState(null); // { id, title, thumbnail, channelTitle }
+  const [video, setVideo] = useState(null);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
   const [position, setPosition] = useState(() => {
-  try {
-    const saved = localStorage.getItem("yt_float_pos");
-    if (saved) return JSON.parse(saved);
-  } catch {}
-  return { x: 20, y: 20 };
-}); // from bottom-right
+    try {
+      const saved = localStorage.getItem("yt_float_pos");
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return { x: 20, y: 20 };
+  });
   const dragRef = useRef(null);
+  const lastTimeRef = useRef(0);
 
   const openFloating = useCallback((v) => {
     setVideo((prev) => {
@@ -36,7 +37,14 @@ export function FloatingPlayerProvider({ children }) {
   const minimize = useCallback(() => setIsMinimized(true), []);
   const expand = useCallback(() => setIsMinimized(false), []);
 
+  const setLastTime = useCallback((t) => {
+    lastTimeRef.current = t || 0;
+  }, []);
+
+  const getLastTime = useCallback(() => lastTimeRef.current, []);
+
   const onDragStart = (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     dragRef.current = {
       startX: e.clientX,
       startY: e.clientY,
@@ -44,6 +52,7 @@ export function FloatingPlayerProvider({ children }) {
       origY: position.y,
     };
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+    e.preventDefault();
   };
 
   const onDragMove = (e) => {
@@ -56,7 +65,7 @@ export function FloatingPlayerProvider({ children }) {
     });
   };
 
-   const onDragEnd = (e) => {
+  const onDragEnd = (e) => {
     dragRef.current = null;
     try { e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
     try {
@@ -70,6 +79,7 @@ export function FloatingPlayerProvider({ children }) {
         video, isVisible, isMinimized, position,
         openFloating, closeFloating, minimize, expand,
         onDragStart, onDragMove, onDragEnd,
+        setLastTime, getLastTime,
       }}
     >
       {children}

@@ -97,7 +97,7 @@ const upgradeThumb = (url) =>
   url ? url.replace("mqdefault.jpg", "hqdefault.jpg") : url;
 
 function UserYoutubeHub() {
-   const { openFloating, video: floatingVideo, isVisible: floatingVisible } = useFloatingPlayer();
+   const { openFloating, video: floatingVideo, isVisible: floatingVisible, setLastTime, getLastTime } = useFloatingPlayer();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [channel, setChannel] = useState(null);
@@ -218,33 +218,37 @@ function UserYoutubeHub() {
     return () => {
       const v = latestSelectedRef.current;
       if (!v) return;
-      const win = watchIframeRef.current?.contentWindow;
-      if (!win) {
-        openFloating(v);
-        return;
-      }
-      win.postMessage(
-        JSON.stringify({ event: "command", func: "getCurrentTime", args: [] }),
-        "*"
-      );
-      let t = 0;
-      const handler = (e) => {
-        try {
-          const data = JSON.parse(e.data);
-          if (data.event === "infoDelivery" && data.info?.currentTime != null) {
-            t = Math.floor(data.info.currentTime);
-            window.removeEventListener("message", handler);
-            openFloating({ ...v, _startAt: t });
-          }
-        } catch {}
-      };
-      window.addEventListener("message", handler);
-      setTimeout(() => {
-        window.removeEventListener("message", handler);
-        openFloating({ ...v, _startAt: t });
-      }, 400);
+      const t = Math.floor(getLastTime() || 0);
+      openFloating({ ...v, _startAt: t });
     };
-  }, [openFloating]);
+  }, [openFloating, getLastTime]);
+
+  useEffect(() => {
+    if (!selectedVideo) return;
+    const win = watchIframeRef.current?.contentWindow;
+    if (!win) return;
+    const poll = setInterval(() => {
+      try {
+        win.postMessage(
+          JSON.stringify({ event: "command", func: "getCurrentTime", args: [] }),
+          "*"
+        );
+      } catch {}
+    }, 1000);
+    const handler = (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (data.event === "infoDelivery" && data.info?.currentTime != null) {
+          setLastTime(data.info.currentTime);
+        }
+      } catch {}
+    };
+    window.addEventListener("message", handler);
+    return () => {
+      clearInterval(poll);
+      window.removeEventListener("message", handler);
+    };
+  }, [selectedVideo, setLastTime]);
     useEffect(() => {
     if (!selectedVideo) return;
     if (searchMode === "all") {
