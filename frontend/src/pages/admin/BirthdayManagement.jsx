@@ -799,6 +799,27 @@ const handleCancelCrop = () => {
     }
   };
 
+
+    /* ---------------- REMIND TOMORROW'S CELEBRANTS ---------------- */
+  const handleProcessEve = async () => {
+    setProcessing(true);
+    try {
+      const token = localStorage.getItem("token");
+      const res = await axios.post(
+        `${BASE_URL}/api/birthday/admin/process-eve`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      flashSuccess(res.data?.message || "Reminders sent to tomorrow's celebrants");
+    } catch (err) {
+      console.error(err);
+      flashError(err.response?.data?.error || "Failed to send reminders");
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+
   /* ---------------- PROCESS SINGLE ---------------- */
   const handleProcessSingle = async (userId) => {
     setOpenRowMenu(null);
@@ -1151,11 +1172,19 @@ const handleCancelCrop = () => {
                   <div className="bd-panel-actions">
                     <SortSelect value={todaySort} onChange={setTodaySort} options={TODAY_SORT_OPTIONS} />
                     <button
+                      className="bd-btn"
+                      onClick={handleProcessEve}
+                      disabled={processing}
+                      title="Send private WhatsApp reminders to members whose birthday is tomorrow"
+                    >
+                      <FiClock size={13} /> Remind tomorrow's celebrants
+                    </button>
+                    <button
                       className="bd-btn bd-btn-primary"
                       onClick={handleProcessAll}
                       disabled={processing || todayBirthdays.length === 0}
                     >
-                      <FiSend size={13} /> Process all
+                                            <FiSend size={13} /> Celebrate everyone today
                     </button>
                   </div>
                 </div>
@@ -1206,11 +1235,11 @@ const handleCancelCrop = () => {
                               <FiTrash2 size={12} /> Delete ad
                             </button>
                           ) : (
-                            <button
+                                                     <button
                               className="bd-btn bd-btn-sm bd-btn-primary"
                               onClick={() => handleProcessSingle(user.id)}
                             >
-                              <FiSend size={12} /> Process
+                              <FiSend size={12} /> Celebrate today
                             </button>
                           )}
                         </div>
