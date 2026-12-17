@@ -588,7 +588,7 @@ const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
     setUserSearch("");
   };
 
- const handleAddPhotoSelect = (e) => {
+const handleAddPhotoSelect = (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
 
@@ -602,13 +602,9 @@ const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
     return flashError("Photo must be less than 10MB.");
   }
 
-  const imageUrl = URL.createObjectURL(file);
-
-  setCropFile(file);
-  setCropImage(imageUrl);
-  setCrop({ x: 0, y: 0 });
-  setZoom(1);
-  setCroppedAreaPixels(null);
+  // Use the original file as-is — no cropping
+  setAddPhotoFile(file);
+  setAddPhotoPreview(URL.createObjectURL(file));
 };
 
 const onCropComplete = useCallback((_, croppedAreaPixels) => {
@@ -1568,7 +1564,7 @@ const handleCancelCrop = () => {
                     {addPhotoPreview ? (
                       <div className="bd-photo-preview">
                         <img src={addPhotoPreview} alt="Birthday" />
-                       <div className="bd-photo-overlay">16:9 cropped photo</div>
+                       <div className="bd-photo-overlay">Original photo</div>
                         <div className="bd-photo-actions">
                           <label className="bd-btn bd-btn-sm bd-btn-primary">
                             <FiUpload size={12} /> Change
@@ -1595,7 +1591,7 @@ const handleCancelCrop = () => {
                         <FiCamera size={28} />
                         <strong>Upload birthday photo</strong>
                        <span>Choose a photo from your device</span>
-<span className="bd-upload-note">You will crop it manually to fit the 16:9 frame</span>
+<span className="bd-upload-note">Your photo will be used exactly as uploaded</span>
                         <span className="bd-upload-formats">PNG, JPG, WEBP — Max 10MB</span>
                         <input
                           type="file"
@@ -1711,69 +1707,7 @@ const handleCancelCrop = () => {
       )}
 
 
-      {cropImage && (
-  <div className="bd-modal-overlay bd-crop-overlay">
-    <div className="bd-crop-modal">
-      <div className="bd-modal-header">
-        <div>
-          <h2>Crop birthday photo</h2>
-          <p className="bd-modal-sub">
-            Adjust the image to fit the 16:9 birthday advert.
-          </p>
-        </div>
-        <button
-          className="bd-modal-close"
-          onClick={handleCancelCrop}
-          type="button"
-        >
-          <FiX size={18} />
-        </button>
-      </div>
-
-      <div className="bd-crop-area">
-        <Cropper
-          image={cropImage}
-          crop={crop}
-          zoom={zoom}
-         aspect={undefined}
-          onCropChange={setCrop}
-          onZoomChange={setZoom}
-          onCropComplete={onCropComplete}
-        />
-      </div>
-
-      <div className="bd-crop-controls">
-        <label htmlFor="birthday-crop-zoom">Zoom</label>
-        <input
-          id="birthday-crop-zoom"
-          type="range"
-          min={1}
-          max={3}
-          step={0.1}
-          value={zoom}
-          onChange={(e) => setZoom(Number(e.target.value))}
-        />
-      </div>
-
-      <div className="bd-modal-footer">
-        <button
-          className="bd-btn"
-          type="button"
-          onClick={handleCancelCrop}
-        >
-          Cancel
-        </button>
-        <button
-          className="bd-btn bd-btn-primary"
-          type="button"
-          onClick={handleApplyCrop}
-        >
-          Apply crop
-        </button>
-      </div>
-    </div>
-  </div>
-)}
+ 
 
       <style>{mainCSS}</style>
     </div>
