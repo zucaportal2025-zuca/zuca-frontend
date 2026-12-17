@@ -20,7 +20,7 @@ import slide12 from "../assets/12.jpg";
 import logo from "../assets/zuca-logo.png";
 import BASE_URL from "../api";
 import WelcomeModal from "../components/WelcomeModal";
-import { FaLock, FaUser, FaUserAlt, FaWhatsapp } from "react-icons/fa";
+import { FaLock, FaUser, FaUserAlt, FaWhatsapp, FaEye, FaEyeSlash } from "react-icons/fa";
 
 function Register() {
   const navigate = useNavigate();
@@ -913,6 +913,7 @@ function Register() {
 
                       <input
                         id="password"
+                        className="password-field"
                         type={
                           showPassword
                             ? "text"
@@ -940,20 +941,12 @@ function Register() {
                       <button
                         type="button"
                         className="password-toggle"
-                        onClick={() =>
-                          setShowPassword(
-                            !showPassword
-                          )
-                        }
-                        aria-label={
-                          showPassword
-                            ? "Hide password"
-                            : "Show password"
-                        }
+                        onClick={() => setShowPassword((value) => !value)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        aria-pressed={showPassword}
+                        title={showPassword ? "Hide password" : "Show password"}
                       >
-                        {showPassword
-                          ? "Hide"
-                          : "Show"}
+                        {showPassword ? <FaEyeSlash aria-hidden="true" /> : <FaEye aria-hidden="true" />}
                       </button>
                     </div>
 
@@ -1004,6 +997,7 @@ function Register() {
 
                       <input
                         id="confirmPassword"
+                        className="password-field"
                         type={
                           showConfirm
                             ? "text"
@@ -1033,20 +1027,12 @@ function Register() {
                       <button
                         type="button"
                         className="password-toggle"
-                        onClick={() =>
-                          setShowConfirm(
-                            !showConfirm
-                          )
-                        }
-                        aria-label={
-                          showConfirm
-                            ? "Hide password"
-                            : "Show password"
-                        }
+                        onClick={() => setShowConfirm((value) => !value)}
+                        aria-label={showConfirm ? "Hide password" : "Show password"}
+                        aria-pressed={showConfirm}
+                        title={showConfirm ? "Hide password" : "Show password"}
                       >
-                        {showConfirm
-                          ? "Hide"
-                          : "Show"}
+                        {showConfirm ? <FaEyeSlash aria-hidden="true" /> : <FaEye aria-hidden="true" />}
                       </button>
                     </div>
 
@@ -1751,38 +1737,64 @@ function Register() {
           flex: 0 0 22px;
         }
 
+        /* Password fields keep the eye button inside the textbox layout. */
         .input-shell {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
+          position: relative;
+          display: flex;
+          align-items: center;
+          min-width: 0;
+        }
 
-.input-shell input {
-  width: 85%;
-  height: 80%;
-  min-width: 0;
-  padding-right: 65px !important;
-}
+        .input-shell input.password-field {
+          flex: 1 1 auto;
+          width: 0;
+          min-width: 0;
+          height: 100%;
+          padding: 0 !important;
+          margin: 0;
+          border: 0 !important;
+          outline: none !important;
+          box-shadow: none !important;
+          background: transparent !important;
+        }
 
-.password-toggle {
-  position: absolute !important;
-  right: 10px !important;
-  top: 30% !important;
-  transform: translateY(-50%) !important;
-  width: auto !important;
-  height: auto !important;
-  margin: 0 !important;
-  padding: 4px 0 !important;
-  border: 0 !important;
-  background: transparent !important;
-  color: #2563eb !important;
-  font-size: 13px !important;
-  font-weight: 700 !important;
-  line-height: 1 !important;
-  white-space: nowrap !important;
-  z-index: 10;
-  cursor: pointer;
-}
+        .password-toggle {
+          position: static !important;
+          flex: 0 0 34px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 34px !important;
+          height: 34px !important;
+          margin: 0 0 0 auto !important;
+          padding: 0 !important;
+          border: 0 !important;
+          border-radius: 8px;
+          background: transparent !important;
+          color: #64748b !important;
+          font-size: 16px !important;
+          line-height: 1 !important;
+          cursor: pointer;
+          z-index: 1;
+          -webkit-tap-highlight-color: transparent;
+        }
+
+        .password-toggle svg {
+          width: 17px;
+          height: 17px;
+          display: block;
+          pointer-events: none;
+        }
+
+        .password-toggle:hover {
+          color: #2563eb !important;
+          background: rgba(37, 99, 235, 0.07) !important;
+        }
+
+        .password-toggle:focus-visible {
+          outline: 2px solid #2563eb !important;
+          outline-offset: 1px;
+        }
 
         .input-shell input::placeholder {
           color: #9aa7b8;
@@ -1799,16 +1811,6 @@ function Register() {
           display: grid;
           grid-template-columns: 1fr 1fr;
           gap: 14px;
-        }
-
-        .password-toggle {
-          border: 0;
-          background: transparent;
-          color: #2563eb;
-          font-size: 11px;
-          font-weight: 700;
-          cursor: pointer;
-          padding: 4px;
         }
 
         .password-strength {

@@ -18,7 +18,7 @@ import slide12 from "../assets/12.jpg";
 
 import logo from "../assets/zuca-logo.png";
 import BASE_URL from "../api";
-import { FaLock, FaEnvelope, FaKey, FaClock, FaCheckCircle, FaTimesCircle, FaSpinner, FaArrowLeft } from "react-icons/fa";
+import { FaLock, FaEnvelope, FaKey, FaClock, FaCheckCircle, FaTimesCircle, FaSpinner, FaArrowLeft, FaEye, FaEyeSlash } from "react-icons/fa";
 
 function ResetPassword() {
   const navigate = useNavigate();
@@ -370,6 +370,7 @@ function ResetPassword() {
                   <span className="field-icon"><FaLock /></span>
                   <input
                     id="newPassword"
+                    className="password-field"
                     type={showNewPassword ? "text" : "password"}
                     placeholder="Enter new password (min 6 characters)"
                     value={newPassword}
@@ -384,8 +385,11 @@ function ResetPassword() {
                     type="button"
                     className="password-toggle"
                     onClick={() => setShowNewPassword(!showNewPassword)}
+                    aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+                    aria-pressed={showNewPassword}
+                    title={showNewPassword ? "Hide password" : "Show password"}
                   >
-                    {showNewPassword ? "Hide" : "Show"}
+                    {showNewPassword ? <FaEyeSlash /> : <FaEye />}
                   </button>
                 </div>
               </div>
@@ -397,6 +401,7 @@ function ResetPassword() {
                   <span className="field-icon"><FaLock /></span>
                   <input
                     id="confirmPassword"
+                    className="password-field"
                     type={showConfirmPassword ? "text" : "password"}
                     placeholder="Confirm new password"
                     value={confirmPassword}
@@ -411,8 +416,11 @@ function ResetPassword() {
                     type="button"
                     className="password-toggle"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                    aria-pressed={showConfirmPassword}
+                    title={showConfirmPassword ? "Hide password" : "Show password"}
                   >
-                    {showConfirmPassword ? "Hide" : "Show"}
+                    {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
                   </button>
                 </div>
                 {confirmPassword.length > 0 && (
@@ -858,18 +866,19 @@ function ResetPassword() {
   display: flex;
   align-items: center;
   gap: 10px;
-  position: relative;
+  min-width: 0;
   border: 1px solid #d9e1ec;
   background: #f8fafc;
   border-radius: 12px;
   padding: 0 13px;
 }
 
-.input-shell input {
-  width: 85%;
-  height: 80%;
+.input-shell input.password-field {
+  flex: 1 1 auto;
+  width: 0;
   min-width: 0;
-  padding-right: 65px !important;
+  height: 100%;
+  padding: 0 !important;
   border: 0;
   outline: 0;
   background: transparent;
@@ -879,23 +888,38 @@ function ResetPassword() {
 }
 
 .password-toggle {
-  position: absolute !important;
-  right: 10px !important;
-  top: 30% !important;
-  transform: translateY(-50%) !important;
-  width: auto !important;
-  height: auto !important;
-  margin: 0 !important;
-  padding: 4px 0 !important;
+  position: static !important;
+  transform: none !important;
+  flex: 0 0 34px;
+  width: 34px !important;
+  height: 34px !important;
+  margin: 0 0 0 auto !important;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0 !important;
+  border-radius: 8px;
   background: transparent !important;
   color: #2563eb !important;
-  font-size: 12px !important;
-  font-weight: 700 !important;
+  font-size: 16px !important;
   line-height: 1 !important;
-  white-space: nowrap !important;
-  z-index: 10;
   cursor: pointer;
+  z-index: auto;
+}
+
+.password-toggle:hover {
+  background: rgba(37, 99, 235, 0.08) !important;
+}
+
+.password-toggle:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.password-toggle svg {
+  width: 17px;
+  height: 17px;
 }
 
         .password-match {

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { FaFingerprint, FaLock, FaEnvelope } from "react-icons/fa";
+import { Eye, EyeOff } from "lucide-react";
 
 import slide1 from "../assets/background2.webp";
 import slide2 from "../assets/2.jpg";
@@ -51,6 +52,7 @@ const slides = [
 function Login() {
   const navigate = useNavigate();
   const slideIntervalRef = useRef(null);
+  const passwordInputRef = useRef(null);
 
   const [currentSlide, setCurrentSlide] = useState(0);
   const [email, setEmail] = useState("");
@@ -770,6 +772,8 @@ function Login() {
 
                     <input
                       id="login-password"
+                      ref={passwordInputRef}
+                      className="password-input"
                       type={showPassword ? "text" : "password"}
                       placeholder="Enter your password"
                       value={password}
@@ -783,9 +787,16 @@ function Login() {
                     <button
                       type="button"
                       className="password-toggle"
-                      onClick={() => setShowPassword((value) => !value)}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setShowPassword((value) => !value);
+                        passwordInputRef.current?.focus({ preventScroll: true });
+                      }}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-pressed={showPassword}
+                      title={showPassword ? "Hide password" : "Show password"}
                     >
-                      {showPassword ? "Hide" : "Show"}
+                      {showPassword ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
                     </button>
                   </div>
                 </div>
@@ -830,6 +841,7 @@ function Login() {
                       className="fingerprint-button"
                       onClick={handleFingerprintLogin}
                       disabled={isBiometricLogin || loading}
+                      aria-label="Login with fingerprint"
                     >
                       {isBiometricLogin ? (
                         <>
@@ -932,6 +944,7 @@ function Login() {
 
         .login-page {
           min-height: 100vh;
+          min-height: 100svh;
           width: 100%;
           position: relative;
           overflow-x: hidden;
@@ -1201,37 +1214,79 @@ function Login() {
           flex: 0 0 22px;
         }
 
-        .input-shell {
+        /* Keep both fields aligned and let the password control own its space. */
+.input-shell {
   position: relative;
   display: flex;
   align-items: center;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .input-shell input {
-  width: 85%;
-  height: 80%;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
   min-width: 0;
-  padding-right: 65px !important;
+  padding: 0 !important;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
 }
 
+.input-shell .password-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 0 !important;
+}
+
+/* The eye is a normal flex child inside the visible textbox. */
 .password-toggle {
-  position: absolute !important;
-  right: 10px !important;
-  top: 30% !important;
-  transform: translateY(-50%) !important;
-  width: auto !important;
-  height: auto !important;
-  margin: 0 !important;
-  padding: 4px 0 !important;
-  border: 0 !important;
-  background: transparent !important;
-  color: #2563eb !important;
-  font-size: 12px !important;
-  font-weight: 700 !important;
-  line-height: 1 !important;
-  white-space: nowrap !important;
-  z-index: 10;
+  position: static !important;
+  inset: auto !important;
+  transform: none !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 34px;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  appearance: none;
+  background: transparent;
+  color: #2563eb;
   cursor: pointer;
+  line-height: 1;
+  z-index: 1;
+  transition: color .18s ease, background-color .18s ease;
+}
+
+.password-toggle:hover {
+  background: rgba(37, 99, 235, .08);
+  color: #1d4ed8;
+}
+
+.password-toggle:active {
+  background: rgba(37, 99, 235, .14);
+}
+
+.password-toggle:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.password-toggle svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  pointer-events: none;
 }
 
         .field-error {
@@ -1701,6 +1756,7 @@ function Login() {
             display: block;
             padding: 0;
             min-height: 100vh;
+            min-height: 100svh;
           }
 
           .login-brand-panel {
@@ -1743,6 +1799,7 @@ function Login() {
           .login-form-card {
             max-width: none;
             min-height: calc(100vh - 210px);
+            min-height: calc(100svh - 210px);
             border-radius: 25px 25px 0 0;
             padding: 30px 22px 22px;
             box-shadow: 0 -12px 35px rgba(0,0,0,.10);
@@ -1774,6 +1831,7 @@ function Login() {
 
           .login-form-card {
             min-height: calc(100vh - 180px);
+            min-height: calc(100svh - 180px);
             padding: 27px 18px 20px;
           }
 
