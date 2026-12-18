@@ -39,6 +39,7 @@ import {
   RadialBarChart,
   RadialBar,
 } from 'recharts';
+import { FaCheckCircle } from 'react-icons/fa';
 
 export default function MemberAttendanceHistory() {
   const navigate = useNavigate();
@@ -2165,12 +2166,11 @@ export default function MemberAttendanceHistory() {
 
         .attendance-status-badge.present {
           color: #24724f;
-          background: #eaf5ef;
+         
         }
 
         .attendance-status-badge.absent {
           color: #a94343;
-          background: #fbefef;
         }
 
         .attendance-meeting-meta {
@@ -2215,17 +2215,14 @@ export default function MemberAttendanceHistory() {
 
         .attendance-method-badge.self {
           color: #315b89;
-          background: #edf2f8;
         }
 
         .attendance-method-badge.qr_code {
           color: #24724f;
-          background: #eaf5ef;
         }
 
         .attendance-method-badge.manual {
           color: #956b22;
-          background: #fbf4e7;
         }
 
         .attendance-attendees {

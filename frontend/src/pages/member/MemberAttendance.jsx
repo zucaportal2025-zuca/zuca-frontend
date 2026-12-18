@@ -1147,7 +1147,7 @@ const styles = `
   color: #818b97;
   letter-spacing: 1.3px;
   margin-bottom:6px;
-  margin-top: -60px;
+  margin-top: 0px;
 }
 
 .summary-heading,

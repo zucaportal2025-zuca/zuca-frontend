@@ -213,6 +213,7 @@ export default function MassPrograms() {
     try { return JSON.parse(localStorage.getItem("songNotes") || "{}"); }
     catch { return {}; }
   });
+  const [notesSyncing, setNotesSyncing] = useState(false);
   const [songPreview, setSongPreview] = useState(null);
   const [generatingImage, setGeneratingImage] = useState(false);
   const [shareModal, setShareModal] = useState(null);
@@ -286,9 +287,22 @@ export default function MassPrograms() {
     localStorage.setItem("massProgramFavorites", JSON.stringify(favorites));
   }, [favorites]);
 
+  // Load notes from DB on mount; localStorage stays as offline cache
   useEffect(() => {
-    localStorage.setItem("songNotes", JSON.stringify(songNotes));
-  }, [songNotes]);
+    if (!token) return;
+    setNotesSyncing(true);
+    axios.get(`${BASE_URL}/api/song-notes`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => {
+        const merged = { ...songNotes, ...(r.data || {}) };
+        setSongNotes(merged);
+        localStorage.setItem("songNotes", JSON.stringify(merged));
+      })
+      .catch(() => { /* silent — keep localStorage */ })
+      .finally(() => setNotesSyncing(false));
+    // eslint-disable-next-line
+  }, [token]);
 
   /* ---------- navigation ---------- */
    const openProgram = (p) => {
@@ -343,19 +357,36 @@ export default function MassPrograms() {
   };
 
   const addSongNote = (programId, songKey, songIndex, currentNote) => {
-    const noteKey = songIndex !== undefined ? `${programId}-${songKey}-${songIndex}` : `${programId}-${songKey}`;
+    const noteKey = songIndex !== undefined
+      ? `${programId}-${songKey}-${songIndex}`
+      : `${programId}-${songKey}`;
+
     const note = prompt("Add a note for this hymn:", currentNote || "");
-    if (note !== null) {
-      if (note.trim() !== "") {
-        setSongNotes((prev) => ({ ...prev, [noteKey]: note }));
-        showToast("Note added");
-      } else {
-        const n = { ...songNotes };
-        delete n[noteKey];
-        setSongNotes(n);
-        showToast("Note removed");
-      }
+    if (note === null) return;
+
+    const trimmed = note.trim();
+
+    // Optimistic local update — works offline and instant
+    setSongNotes((prev) => {
+      const next = { ...prev };
+      if (trimmed) next[noteKey] = trimmed;
+      else delete next[noteKey];
+      localStorage.setItem("songNotes", JSON.stringify(next));
+      return next;
+    });
+
+    if (!token) {
+      showToast(trimmed ? "Note added" : "Note removed");
+      return;
     }
+
+    axios.post(
+      `${BASE_URL}/api/song-notes`,
+      { noteKey, text: trimmed },
+      { headers: { Authorization: `Bearer ${token}` } }
+    )
+      .then(() => showToast(trimmed ? "Note added" : "Note removed"))
+      .catch(() => showToast("Saved locally — will sync later"));
   };
 
   const highlightSong = (programId, songKey) => {
