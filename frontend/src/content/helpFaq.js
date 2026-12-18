@@ -2,7 +2,7 @@
    Help and FAQ — content only
    Edit the text in this file to change the document.
    ============================================================ */
-
+import pkg from "../../package.json";
 export const helpFaq = {
   slug: "help",
   documentTitle: "Help and FAQ · ZUCA",
@@ -11,7 +11,7 @@ export const helpFaq = {
 
   meta: [
     { label: "Effective date", value: "12 October 2026" },
-    { label: "Version", value: "1.0" },
+    { label: "Version", value: pkg.version },
     { label: "Document reference", value: "ZUCA LEGAL HLP 001" },
     { label: "Applies to", value: "zetechcatholicaction.com and the ZUCA Portal" },
     { label: "Last reviewed", value: "12 October 2026" },
@@ -23,7 +23,7 @@ export const helpFaq = {
     subtitle: "Zetech University Catholic Action (ZUCA)",
     meta: [
       { label: "Tarehe ya kuanza", value: "12 Oktoba 2026" },
-      { label: "Toleo", value: "1.0" },
+      { label: "Toleo", value: pkg.version },
       { label: "Kumbukumbu ya hati", value: "ZUCA LEGAL HLP 001" },
       { label: "Inatumika kwa", value: "zetechcatholicaction.com na ZUCA Portal" },
       { label: "Ilipitiwa mara ya mwisho", value: "12 Oktoba 2026" },

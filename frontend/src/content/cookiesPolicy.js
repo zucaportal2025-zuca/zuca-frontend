@@ -2,7 +2,7 @@
    Cookies and Storage Policy — content only
    Edit the text in this file to change the document.
    ============================================================ */
-
+import pkg from "../../package.json";
 export const cookiesPolicy = {
   slug: "cookies",
   documentTitle: "Cookies and Storage Policy · ZUCA",
@@ -11,7 +11,7 @@ export const cookiesPolicy = {
 
   meta: [
     { label: "Effective date", value: "12 October 2026" },
-    { label: "Version", value: "1.0" },
+    { label: "Version", value: pkg.version },
     { label: "Document reference", value: "ZUCA LEGAL CSP 001" },
     { label: "Governing law", value: "Data Protection Act, 2019 (Kenya)" },
     { label: "Applies to", value: "zetechcatholicaction.com and the ZUCA Portal" },
@@ -23,14 +23,14 @@ export const cookiesPolicy = {
     subtitle: "Zetech University Catholic Action (ZUCA)",
     meta: [
       { label: "Tarehe ya kuanza", value: "12 Oktoba 2026" },
-      { label: "Toleo", value: "1.0" },
+      { label: "Toleo", value: pkg.version },
       { label: "Kumbukumbu ya hati", value: "ZUCA LEGAL CSP 001" },
       { label: "Sheria inayotumika", value: "Sheria ya Ulinzi wa Data, 2019 (Kenya)" },
       { label: "Inatumika kwa", value: "zetechcatholicaction.com na ZUCA Portal" },
       { label: "Mzunguko wa mapitio", value: "Kila mwaka, au mapema pale inapohitajika" },
     ],
     footerNote:
-      "Hati hii imetolewa na Zetech University Catholic Action na inaanza kutekelezwa tarehe 12 Oktoba 2026. Toleo 1.0. Kumbukumbu ya hati ZUCA LEGAL CSP 001.",
+      "Hati hii imetolewa na Zetech University Catholic Action na inaanza kutekelezwa tarehe 12 Oktoba 2026. Toleo {pkg.version}. Kumbukumbu ya hati ZUCA LEGAL CSP 001.",
   },
 
   sections: [

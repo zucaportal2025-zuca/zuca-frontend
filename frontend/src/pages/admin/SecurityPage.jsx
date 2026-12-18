@@ -12,6 +12,7 @@ import {
 } from "react-icons/fi";
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
+import pkg from "../../../package.json";
 
 const BulletList = ({ items }) => (
   <ul style={styles.list}>
@@ -478,7 +479,7 @@ export default function SecurityPage() {
         <footer style={styles.footer}>
           <p>© {new Date().getFullYear()} ZUCA Portal | Built for Unity &amp; Faith</p>
           <p>Portal Built By | CHRISTECH WEBSYS</p>
-          <p>Version 2.0 | Last Updated: {new Date().toLocaleDateString()}</p>
+          <p>Version {pkg.version} | Last Updated: {new Date().toLocaleDateString()}</p>
         </footer>
       </main>
 

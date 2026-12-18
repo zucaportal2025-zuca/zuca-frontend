@@ -13,6 +13,7 @@ import {
   FiExternalLink, FiMaximize2, FiMinimize2, FiCheck,
 } from "react-icons/fi";
 import { FaFilePdf, FaFileWord } from "react-icons/fa";
+import pkg from "../../package.json";
 
 /* ============================================================
    THEMES
@@ -100,7 +101,7 @@ const buildVEventFallback = (ev, title, index = 0) => {
 const buildICS = (events, title) => {
   const head = [
     "BEGIN:VCALENDAR",
-    "VERSION:2.0",
+    `{pkg.version}`,
     "PRODID:-//ZUCA Portal//Schedules//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",

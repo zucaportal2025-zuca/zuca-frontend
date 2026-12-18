@@ -10,6 +10,7 @@ import {
 } from "react-icons/fi";
 import { saveAs } from 'file-saver';
 import logo from "../assets/zuca-logo.png";
+import pkg from "../../package.json";
 
 export default function UserManual() {
   const navigate = useNavigate();
@@ -195,7 +196,7 @@ export default function UserManual() {
       <div class="logo-area">
         <img src="${logo}" alt="ZUCA Logo" style="width: 70px;" />
         <h1>ZUCA Portal User Manual</h1>
-        <p>Hello , welcome to the ZUCA Portal User Manual • Version 2.0</p>
+        <p>Hello , welcome to the ZUCA Portal User Manual • Version ${pkg.version}</p>
       </div>
       ${getAllSectionsHTML()}
       <div class="footer">
@@ -1455,7 +1456,7 @@ export default function UserManual() {
         <div style={styles.footer}>
           <p>© {new Date().getFullYear()} ZUCA Portal | Built for Unity & Faith</p>
           <p>Portal Built By | <strong>CHRISTECH WEBSYS</strong></p>
-          <p>Version 2.0 | Last Updated: {new Date().toLocaleDateString()}</p>
+          <p>{pkg.version}| Last Updated: {new Date().toLocaleDateString()}</p>
           <p style={{ marginTop: "8px", fontSize: "11px" }}>Tumsifu Yesu Kristu! 🙏</p>
         </div>
       </div>
