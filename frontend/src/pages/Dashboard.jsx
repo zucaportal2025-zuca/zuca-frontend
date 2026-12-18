@@ -1052,26 +1052,30 @@ const nextEventText = nextEvent
 
         
 
-        <div className="zd-actions">
-         <button onClick={() => navigate("/tools/pdf")} className="zd-act">
-  <FaFilePdf color="red" size={19} /><span> PDF tools</span>
-</button>
-          <button onClick={() => setScanner(true)} className="zd-act">
-  <QrCode size={21} color="#00c900" />
-  <span style={{ color: '#000000', fontWeight: 'bold' }}><strong>SCAN QR CODE</strong></span>
-</button>
-
-          <button onClick={() => window.dispatchEvent(new CustomEvent("openZUCAI"))} className="zd-act">
-            <FiMessageSquare size={19} color ="#000000" /><span>Ask ZUCA AI</span>
-          </button>
-          <button onClick={() => navigate("/feedback")} className="zd-act">
-            <FiAlertCircle size={19} color="blue" /><span>Feedback</span>
-          </button>
-          <button onClick={logout} className="zd-act danger">
-            <FiLogOut size={19} /><span>Exit</span>
-          </button>
-        
-        </div>
+       <div className="zd-actions-wrap">
+  <div className="zd-actions-track">
+    {[0, 1].map((copy) => (
+      <React.Fragment key={copy}>
+        <button onClick={() => navigate("/tools/pdf")} className="zd-act">
+          <FaFilePdf color="red" size={19} /><span> PDF tools</span>
+        </button>
+        <button onClick={() => setScanner(true)} className="zd-act">
+          <QrCode size={21} color="#00c900" />
+          <span style={{ color: '#000000', fontWeight: 'bold' }}><strong>SCAN QR CODE</strong></span>
+        </button>
+        <button onClick={() => window.dispatchEvent(new CustomEvent("openZUCAI"))} className="zd-act">
+          <FiMessageSquare size={19} color="#000000" /><span>Ask ZUCA AI</span>
+        </button>
+        <button onClick={() => navigate("/feedback")} className="zd-act">
+          <FiAlertCircle size={19} color="blue" /><span>Feedback</span>
+        </button>
+        <button onClick={logout} className="zd-act danger">
+          <FiLogOut size={19} /><span>Exit</span>
+        </button>
+      </React.Fragment>
+    ))}
+  </div>
+</div>
 
            {/* ⬇️ ADD: collapsible ID card here, after action buttons */}
         <div className="zd-idcard-collapse">
@@ -3425,6 +3429,37 @@ body,
   background: #f8fafc;
 }
 
+
+@keyframes zd-auto-scroll {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.zd-actions-wrap {
+  overflow: hidden;
+  width: 100%;
+  padding: 4px 0 8px;
+  margin: 0 0 8px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.zd-actions-track {
+  display: flex;
+  gap: 10px;
+  width: max-content;
+  animation: zd-auto-scroll 18s linear infinite;
+  will-change: transform;
+}
+
+.zd-actions-track:hover {
+  animation-play-state: paused;   /* pause on hover so users can click */
+}
+
+.zd-actions-track .zd-act {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 
 
 /* Respect reduced-motion preferences */
