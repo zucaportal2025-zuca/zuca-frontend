@@ -17,6 +17,7 @@ import {
 } from "react-icons/fi";
 import { FaFilePdf, FaHandHoldingHeart, FaHeart, FaGlobe ,FaWhatsapp, FaBirthdayCake  } from "react-icons/fa";
 import { MdWavingHand } from "react-icons/md";
+import pkg from "../../package.json";
 import { color } from "framer-motion";
 import Cropper from 'react-easy-crop';
 import MemberIDCard from "../components/MemberIDCard";
@@ -1344,27 +1345,25 @@ const nextEventText = nextEvent
 
 
              {/* ========== SERVER TOOLS ========== */}
-                  <section className="pdf-hub-section">
-                    <div className="pdf-hub-section-head">
-                      <h2>ZETECH UNIVERSITY LINKS</h2>
-                      <p>Useful links to open university portals</p>
-                    </div>
-                    <div className="pdf-hub-grid">
-                      {SERVER_TOOL.map(({ id, label, desc, icon: Icon, url }) => (
-                        <a
-                          key={id}
-                          href={url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="pdf-hub-card pdf-hub-card-external"
-                        >
-                          <span className="pdf-hub-icon"><Icon size={22} /></span>
-                          <b>{label}</b>
-                          <span className="pdf-hub-desc">{desc}</span>
-                          <FiExternalLink size={13} className="pdf-hub-external-badge" />
-                        </a>
+                  <section className="zd-links">
+                    <header className="zd-links-head">
+                      <h3>Zetech University links</h3>
+                      <p>Quick access to university portals</p>
+                    </header>
+                    <ul className="zd-links-list">
+                      {SERVER_TOOL.map(({ label, desc, icon: Icon, url }) => (
+                        <li key={label}>
+                          <a href={url} target="_blank" rel="noopener noreferrer" className="zd-link-item">
+                            <span className="zd-link-ico"><Icon size={18} /></span>
+                            <span className="zd-link-tx">
+                              <b>{label}</b>
+                              <small>{desc}</small>
+                            </span>
+                            <FiExternalLink size={14} className="zd-link-ext" />
+                          </a>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   </section>
            
 
@@ -1636,24 +1635,34 @@ const nextEventText = nextEvent
           </aside>
         </div>
 
-        <footer className="zd-foot">
-          <div>
+                <footer className="zd-foot">
+          <div className="zd-foot-brand">
             <img src={logo} alt="ZUCA" onClick={() => navigate("/dashboard")} />
-            <span><b>ZUCA Portal</b><small>Zetech University Catholic Action</small></span>
+            <div>
+              <b>ZUCA Portal</b>
+              <small>Zetech University Catholic Action</small>
+            </div>
           </div>
-         <nav>
-  {[
-    ["About", "/about"],
-    ["Contact", "/contact"],
-    ["Privacy", "/privacy-policy"],
-    ["Terms", "/terms"],
-    ["Cookies", "/cookies"],
-    ["Help", "/help"],
-  ].map(([l, to]) => (
-    <button key={l} onClick={() => navigate(to)}>{l}</button>
-  ))}
-</nav>
-          <p>© {new Date().getFullYear()} ZUCA Portal | v 1.2 | Created by <b>@CHRISWEBSYS</b></p>
+
+          <nav className="zd-foot-nav">
+            {[
+              ["About", "/about"],
+              ["Contact", "/contact"],
+              ["Help", "/help"],
+              ["Privacy", "/privacy-policy"],
+              ["Terms", "/terms"],
+              ["Cookies", "/cookies"],
+            ].map(([l, to]) => (
+              <button key={l} onClick={() => navigate(to)}>{l}</button>
+            ))}
+          </nav>
+
+          <div className="zd-foot-bottom">
+            <p>© {new Date().getFullYear()} ZUCA Portal · v {pkg.version} · Crafted by <b>@CHRISWEBSYS</b></p>
+            <button className="zd-foot-top-btn" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+              <FiArrowUp size={13} /> Top
+            </button>
+          </div>
         </footer>
       </div>
 
@@ -3461,7 +3470,146 @@ body,
   white-space: nowrap;
 }
 
+.zd-links { margin: 0px; }
+.zd-links-head { margin-bottom: 10px; }
+.zd-links-head h3 { font-size: 15px; font-weight: 800; color: var(--ink); }
+.zd-links-head p { font-size: 12px; color: var(--mut); margin-top: 2px; }
 
+.zd-links-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: #fff;
+  border: 1px solid var(--ln);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.zd-links-list li + li { border-top: 1px solid var(--ln); }
+
+.zd-link-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  text-decoration: none;
+  color: var(--ink);
+  transition: background .15s ease;
+}
+.zd-link-item:hover { background: #f8fafc; }
+.zd-link-item:hover .zd-link-ext { color: var(--ink); transform: translate(1px, -1px); }
+
+.zd-link-ico {
+  width: 36px; height: 36px;
+  display: grid; place-items: center;
+  border-radius: 10px;
+  color: #000000;
+  flex-shrink: 0;
+}
+.zd-link-tx { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.zd-link-tx b { font-size: 13.5px; font-weight: 700; }
+.zd-link-tx small { font-size: 11.5px; color: var(--mut); margin-top: 1px; }
+
+.zd-link-ext { color: #94a3b8; flex-shrink: 0; transition: color .15s, transform .15s; }
+
+.zd-foot {
+  margin: 32px 16px 0;
+  padding: 20px 16px 16px;
+  background: #fff;
+  border: 1px solid var(--ln);
+  border-radius: 16px;
+  box-shadow: 0 12px 30px -18px rgba(15,23,42,.18);
+  color: var(--ink);
+}
+
+/* Brand row */
+.zd-foot-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ln);
+}
+.zd-foot-brand img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  border-radius: 9px;
+  background: #f1f5f9;
+  padding: 5px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.zd-foot-brand div { display: flex; flex-direction: column; min-width: 0; }
+.zd-foot-brand b { font-size: 13.5px; font-weight: 800; color: var(--ink); }
+.zd-foot-brand small { font-size: 11px; color: var(--mut); }
+
+/* Links — wrapped inline row, no columns */
+.zd-foot-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--ln);
+}
+.zd-foot-nav button {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  position: relative;
+  transition: color .15s ease;
+}
+.zd-foot-nav button::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 1px;
+  width: 0;
+  background: var(--ink);
+  transition: width .2s ease;
+}
+.zd-foot-nav button:hover { color: var(--ink); }
+.zd-foot-nav button:hover::after { width: 100%; }
+
+/* Bottom row */
+.zd-foot-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  flex-wrap: wrap;
+}
+.zd-foot-bottom p {
+  font-size: 11px;
+  color: var(--mut);
+  margin: 0;
+}
+.zd-foot-bottom b { color: var(--ink); font-weight: 800; }
+
+.zd-foot-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #f1f5f9;
+  border: 1px solid var(--ln);
+  color: #334155;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s ease, transform .15s ease;
+}
+.zd-foot-top-btn:hover { background: #e2e8f0; transform: translateY(-1px); }
+
+@media (min-width: 768px) {
+  .zd-foot-nav { gap: 8px 24px; }
+}
 /* Respect reduced-motion preferences */
 @media (prefers-reduced-motion: reduce){
   .zd-ad.anim-slide{
