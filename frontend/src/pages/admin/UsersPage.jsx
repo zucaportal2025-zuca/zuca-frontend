@@ -163,9 +163,9 @@ const PAGE_CSS = `
   .zu-notice{position:fixed;z-index:1200;right:22px;top:82px;display:flex;align-items:center;gap:9px;max-width:min(420px,calc(100vw - 32px));padding:12px 15px;border:1px solid #dce2e9;border-radius:6px;background:#fff;box-shadow:0 8px 28px rgba(16,24,40,.13);font-size:12px;color:#344054}
   .zu-notice.error{border-left:3px solid #b42318}.zu-notice.success{border-left:3px solid #3b6b55}
   /* Drawer */
-  .zu-overlay{position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.45);display:flex;justify-content:flex-end;animation:zu-fade .18s ease}
+  .zu-overlay{position:fixed;top:0;right:0;bottom:0;left:240px;z-index:1000;background:rgba(15,23,42,.45);display:flex;justify-content:flex-end;animation:zu-fade .18s ease}
   @keyframes zu-fade{from{opacity:0}to{opacity:1}}
-  .zu-drawer{width:min(1000px,100%);height:100%;background:#fff;box-shadow:-12px 0 35px rgba(16,24,40,.15);display:flex;flex-direction:column;animation:zu-slide .22s ease}
+  .zu-drawer{width:min(calc(100vw - 60px), 1400px);height:100%;background:#fff;box-shadow:-12px 0 35px rgba(16,24,40,.15);display:flex;flex-direction:column;animation:zu-slide .22s ease}
   @keyframes zu-slide{from{transform:translateX(40px);opacity:.5}to{transform:translateX(0);opacity:1}}
   .zu-drawer-head{display:flex;align-items:center;justify-content:space-between;padding:17px 21px;border-bottom:1px solid var(--zu-line);flex-shrink:0}
   .zu-drawer-heading{font-size:13px;font-weight:700;color:#24364b}
@@ -641,11 +641,18 @@ export default function UsersPage() {
     };
   }, []);
 
-  const loadDrawerData = useCallback(async (user) => {
+  const loadDrawerData = useCallback(async (user, semesterIdOverride) => {
     if (!user?.id) return;
     setDrawerLoading(true);
+    const semId = semesterIdOverride !== undefined ? semesterIdOverride : selectedSemester;
+    const attParams = new URLSearchParams({
+      search: user.fullName || "",
+      limit: "10000000",
+    });
+    if (semId) attParams.set("semesterId", semId);
+
     const results = await Promise.allSettled([
-      axios.get(`${BASE_URL}/api/attendance/admin/all-members-attendance?search=${encodeURIComponent(user.fullName || "")}`, authConfig),
+      axios.get(`${BASE_URL}/api/attendance/admin/all-members-attendance?${attParams.toString()}`, authConfig),
       axios.get(`${BASE_URL}/api/feedback/admin?search=${encodeURIComponent(user.email || "")}`, authConfig),
       axios.get(`${BASE_URL}/api/birthday/admin/all`, authConfig),
       axios.get(`${BASE_URL}/api/email/users/status`, authConfig),
@@ -675,7 +682,7 @@ export default function UsersPage() {
     );
     setDrawerData({ attendance, feedback, birthday, email, executive, emailLogs, executivePositions, tickers });
     setDrawerLoading(false);
-  }, [authConfig]);
+  }, [authConfig, selectedSemester]);
 
   const openDetails = (user) => {
     setActiveUser(user); setOpenMenuId(null); setDrawerSection("overview");
@@ -1645,7 +1652,26 @@ export default function UsersPage() {
 
               {drawerSection === "attendance" && (
                 <>
-                  <div className="zu-section-label">Attendance summary</div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 10, flexWrap: "wrap" }}>
+                    <div className="zu-section-label" style={{ margin: 0 }}>Attendance summary</div>
+                    <div className="zu-field" style={{ minWidth: 180 }}>
+                      <select
+                        value={selectedSemester}
+                        onChange={(e) => {
+                          setSelectedSemester(e.target.value);
+                          if (activeUser) loadDrawerData(activeUser, e.target.value);
+                        }}
+                        disabled={drawerLoading}
+                      >
+                        <option value="">All time</option>
+                        {semesters.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.title}{s.isCurrent ? " (Current)" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
                   {drawerLoading ? <DrawerSkeleton /> : drawerData.attendance ? (
                     <>
                       <div className="zu-mini-stats">
@@ -1662,14 +1688,19 @@ export default function UsersPage() {
                       </div>
                       {drawerData.attendance.recentAttendances?.length > 0 && (
                         <>
-                          <div className="zu-section-label">Recent attendance</div>
-                          {drawerData.attendance.recentAttendances.slice(0, 5).map((att, idx) => (
+                          <div className="zu-section-label">
+                            All attendance records ({drawerData.attendance.recentAttendances.length})
+                          </div>
+                          {drawerData.attendance.recentAttendances.map((att, idx) => (
                             <div key={idx} className="zu-card">
                               <div className="zu-card-head">
                                 <span className="zu-card-title">{att.title}</span>
                                 <span className="zu-pill zu-pill-info">{att.method}</span>
                               </div>
-                              <div className="zu-card-meta"><FiCalendar size={10} style={{ verticalAlign: "middle", marginRight: 4 }} />{formatDate(att.date)}</div>
+                              <div className="zu-card-meta">
+                                <FiCalendar size={10} style={{ verticalAlign: "middle", marginRight: 4 }} />
+                                {formatDate(att.date)}
+                              </div>
                             </div>
                           ))}
                         </>
