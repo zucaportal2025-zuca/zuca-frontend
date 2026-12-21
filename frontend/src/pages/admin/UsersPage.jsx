@@ -163,7 +163,7 @@ const PAGE_CSS = `
   .zu-notice{position:fixed;z-index:1200;right:22px;top:82px;display:flex;align-items:center;gap:9px;max-width:min(420px,calc(100vw - 32px));padding:12px 15px;border:1px solid #dce2e9;border-radius:6px;background:#fff;box-shadow:0 8px 28px rgba(16,24,40,.13);font-size:12px;color:#344054}
   .zu-notice.error{border-left:3px solid #b42318}.zu-notice.success{border-left:3px solid #3b6b55}
   /* Drawer */
-  .zu-overlay{position:fixed;top:0;right:0;bottom:0;left:240px;z-index:1000;background:rgba(15,23,42,.45);display:flex;justify-content:flex-end;animation:zu-fade .18s ease}
+  .zu-overlay{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;background:rgba(15,23,42,.45);display:flex;justify-content:flex-end;animation:zu-fade .18s ease}
   @keyframes zu-fade{from{opacity:0}to{opacity:1}}
   .zu-drawer{width:min(calc(100vw - 60px), 1400px);height:100%;background:#fff;box-shadow:-12px 0 35px rgba(16,24,40,.15);display:flex;flex-direction:column;animation:zu-slide .22s ease}
   @keyframes zu-slide{from{transform:translateX(40px);opacity:.5}to{transform:translateX(0);opacity:1}}
@@ -264,8 +264,12 @@ const PAGE_CSS = `
   .zu-pdf-body{flex:1;background:#525659;display:flex;flex-direction:column;align-items:center;overflow-y:auto;padding:20px;gap:20px}
   .zu-pdf-loading{display:flex;flex-direction:column;align-items:center;gap:12px;color:#fff;padding:60px}
   .zu-floating-name{display:none}
-  @media(max-width:900px){.zu-users-page{padding:20px}.zu-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.zu-filter-panel{grid-template-columns:repeat(2,minmax(0,1fr))}}
-  @media(max-width:600px){
+  @media(max-width:900px){
+    .zu-users-page{padding:20px}
+    .zu-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .zu-filter-panel{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  @media(max-width:600px){ 
     .zu-users-page{padding:15px;margin-top:42px}
     .zu-users-heading{display:block}
     .zu-users-head-actions{margin-top:16px}
@@ -279,12 +283,15 @@ const PAGE_CSS = `
     .zu-filter-panel{grid-template-columns:1fr 1fr}
     .zu-pagination{align-items:flex-start;flex-direction:column}
     .zu-pagination-right{width:100%;justify-content:space-between}
-    .zu-detail-grid{grid-template-columns:1fr 1fr}
+    .zu-detail-grid{grid-template-columns:1fr}
     .zu-form-row{grid-template-columns:1fr}
     .zu-export-menu{right:auto;left:0;width:190px;max-width:calc(100vw - 30px)}
     .zu-drawer{width:100%}
-    .zu-drawer-tabs{padding:0 10px}
-    .zu-drawer-tab{padding:10px 9px;font-size:10px}
+    .zu-drawer-tabs{width:140px;padding:8px 6px}
+    .zu-drawer-tabs.collapsed{width:46px;padding:8px 4px}
+    .zu-drawer-tab{padding:9px 10px;font-size:11px}
+    .zu-drawer-tabs.collapsed .zu-drawer-tab{padding:9px}
+    .zu-drawer-body{padding:14px}
     .zu-report-preview{height:300px}
   }
   @media(max-width:390px){.zu-filter-panel{grid-template-columns:1fr}.zu-stat-note{font-size:10px}.zu-detail-grid{grid-template-columns:1fr}}
