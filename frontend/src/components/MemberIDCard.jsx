@@ -78,21 +78,24 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
       position: "absolute",
       top: "19%",
       left: "4%",
-      width: "60%",
+      width: "56%",
       display: "flex",
       flexDirection: "column",
       gap: "2px",
+      overflow: "hidden",
     },
     cardName: {
       margin: 0,
-      fontSize: "clamp(12px, 4.67cqw, 28px)",
+      fontSize: "clamp(9px, 4.67cqw, 28px)",
       fontWeight: 900,
       color: "#0f172a",
       lineHeight: 1.1,
       textTransform: "uppercase",
       letterSpacing: "-0.5px",
-      overflowWrap: "break-word",
-      wordBreak: "break-word",
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      maxWidth: "100%",
     },
 
     cardDetailsBox: {
@@ -156,7 +159,7 @@ export default function MemberIDCard({ user, profileImage, cardRef }) {
 
       {/* NAME */}
       <div style={styles.cardPersonInfo}>
-        <h3 style={styles.cardName}>{user?.fullName || "Member Name"}</h3>
+                <h3 style={{ ...styles.cardName, fontSize: user?.fullName ? `clamp(8px, ${Math.min(4.67, 560 / Math.max(user.fullName.length, 1))}cqw, 28px)` : "clamp(12px, 4.67cqw, 28px)" }}>{user?.fullName || "Member Name"}</h3>
       </div>
 
       {/* DETAILS */}

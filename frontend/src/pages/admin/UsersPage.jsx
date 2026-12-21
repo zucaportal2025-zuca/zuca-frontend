@@ -9,6 +9,7 @@ import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import BASE_URL from "../../api";
+import { createPortal } from "react-dom";
 import {
   FiSearch, FiRefreshCw, FiDownload, FiChevronDown, FiChevronLeft,
   FiChevronRight, FiChevronsLeft, FiChevronsRight, FiUsers, FiShield,
@@ -20,8 +21,9 @@ import {
   FiCamera, FiFlag, FiLink, FiLock, FiUnlock, FiLayers,
   FiBarChart2, FiHash, FiCheck, FiChevronUp, FiTarget, FiGlobe,
   FiUpload, FiEyeOff, FiSave, FiExternalLink, FiImage, FiVolume2,
-  FiUser
+  FiUser, FiPlus, FiMinus, FiAlertTriangle, FiInfo, FiHelpCircle, 
 } from "react-icons/fi";
+import { FaBirthdayCake } from "react-icons/fa";
 
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
@@ -50,13 +52,12 @@ const initialFilters = {
    PAGE CSS (shared by PageSkeleton and main return)
    ========================================================= */
 const PAGE_CSS = `
-  
-
-    .zu-users-page{--zu-navy:#123665;--zu-navy-dark:#0d294d;--zu-ink:#202938;--zu-muted:#667085;--zu-line:#e3e7ed;--zu-soft:#f5f7fa;--zu-white:#fff;--zu-danger:#b42318;min-height:100vh;margin-top:50px;padding:28px;background:#f7f8fa;color:var(--zu-ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;touch-action:auto}
+  .zu-users-page{--zu-navy:#123665;--zu-navy-dark:#0d294d;--zu-ink:#202938;--zu-muted:#667085;--zu-line:#e3e7ed;--zu-soft:#f5f7fa;--zu-white:#fff;--zu-danger:#b42318;min-height:100%;padding:28px;background:#f7f8fa;color:var(--zu-ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;touch-action:auto;max-width:100%;overflow-x:hidden}
   .zu-users-page *{box-sizing:border-box}
+  .zu-users-page > *{min-width:0;max-width:100%}
   .zu-users-page button,.zu-users-page input,.zu-users-page select{font:inherit}
   .zu-users-page button{cursor:pointer}
-  .zu-users-page button:disabled{cursor:not-allowed;opacity:.55}
+  .zu-users-page button:disabled{cursor:not-allowed;opacity:.45;filter:grayscale(.3)}
   /* Skeleton */
   .zu-skel-wrap{max-width:1400px;min-height:70vh}
   .zu-skel{background:linear-gradient(90deg,#e8ecf1 25%,#f3f5f8 50%,#e8ecf1 75%);background-size:200% 100%;animation:zu-shimmer 1.4s ease-in-out infinite;border-radius:6px}
@@ -118,10 +119,6 @@ const PAGE_CSS = `
   .zu-table-wrap::-webkit-scrollbar-track{background:#f5f7fa}
   .zu-table-wrap::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:4px}
   .zu-table-wrap::-webkit-scrollbar-thumb:hover{background:#94a3b8}
-  /* Edge fade hint that there's more content to scroll */
-  .zu-table-wrap::after{content:"";position:sticky;right:0;top:0;display:block;width:24px;height:0}
-  .zu-table-scroll-hint{position:absolute;top:50%;right:6px;transform:translateY(-50%);width:26px;height:26px;background:#fff;border:1px solid var(--zu-line);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#667085;font-size:10px;pointer-events:none;box-shadow:0 2px 6px rgba(16,24,40,.08);opacity:0;transition:opacity .2s;animation:zu-scroll-hint 2s ease-in-out infinite}
-  @keyframes zu-scroll-hint{0%,100%{transform:translateY(-50%) translateX(0);opacity:.9}50%{transform:translateY(-50%) translateX(4px);opacity:.6}}
   .zu-table{width:100%;min-width:1050px;border-collapse:collapse;text-align:left}
   .zu-table th{height:43px;padding:0 13px;background:#f8f9fb;border-bottom:1px solid #e3e7ed;color:#667085;font-size:10px;font-weight:700;letter-spacing:.045em;text-transform:uppercase;white-space:nowrap}
   .zu-table td{height:65px;padding:9px 13px;border-bottom:1px solid #edf0f3;font-size:12px;color:#344054;white-space:nowrap}
@@ -162,30 +159,35 @@ const PAGE_CSS = `
   .zu-page-number{min-width:29px;height:29px;padding:0 7px;border:1px solid #123665;border-radius:5px;background:#123665;color:#fff;font-size:11px}
   .zu-notice{position:fixed;z-index:1200;right:22px;top:82px;display:flex;align-items:center;gap:9px;max-width:min(420px,calc(100vw - 32px));padding:12px 15px;border:1px solid #dce2e9;border-radius:6px;background:#fff;box-shadow:0 8px 28px rgba(16,24,40,.13);font-size:12px;color:#344054}
   .zu-notice.error{border-left:3px solid #b42318}.zu-notice.success{border-left:3px solid #3b6b55}
-  /* Drawer */
-  .zu-overlay{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;background:rgba(15,23,42,.45);display:flex;justify-content:flex-end;animation:zu-fade .18s ease}
+
+  /* ===== Drawer (redesigned) ===== */
+  .zu-overlay{position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.45);display:flex;justify-content:flex-end;align-items:stretch;animation:zu-fade .18s ease}
   @keyframes zu-fade{from{opacity:0}to{opacity:1}}
-  .zu-drawer{width:min(calc(100vw - 60px), 1400px);height:100%;background:#fff;box-shadow:-12px 0 35px rgba(16,24,40,.15);display:flex;flex-direction:column;animation:zu-slide .22s ease}
+  .zu-drawer{width:min(calc(100vw - 48px),1320px);height:100%;background:#fff;box-shadow:-12px 0 35px rgba(16,24,40,.15);display:flex;flex-direction:column;animation:zu-slide .22s ease}
   @keyframes zu-slide{from{transform:translateX(40px);opacity:.5}to{transform:translateX(0);opacity:1}}
-  .zu-drawer-head{display:flex;align-items:center;justify-content:space-between;padding:17px 21px;border-bottom:1px solid var(--zu-line);flex-shrink:0}
+  .zu-drawer-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--zu-line);flex-shrink:0;background:#fff;position:sticky;top:0;z-index:2}
   .zu-drawer-heading{font-size:13px;font-weight:700;color:#24364b}
-  .zu-drawer-body{padding:22px;flex:1;overflow-y:auto}
   .zu-drawer-layout{display:flex;flex:1;min-height:0;overflow:hidden}
-  .zu-drawer-tabs{display:flex;flex-direction:column;gap:2px;padding:10px 8px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;flex-shrink:0;width:160px;background:#fafbfc;border-right:1px solid var(--zu-line);transition:width .22s ease,padding .22s ease}
-  .zu-drawer-tabs.collapsed{width:52px;padding:10px 6px}
+  .zu-drawer-tabs{display:flex;flex-direction:column;gap:2px;padding:10px 8px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;flex-shrink:0;width:168px;background:#fafbfc;border-right:1px solid var(--zu-line);transition:width .22s ease,padding .22s ease}
+  .zu-drawer-tabs.collapsed{width:56px;padding:10px 6px}
   .zu-drawer-tabs::-webkit-scrollbar{width:4px}
   .zu-drawer-tabs::-webkit-scrollbar-thumb{background:#d9dfe7;border-radius:2px}
-  .zu-drawer-tab{position:relative;display:flex;align-items:center;gap:8px;padding:10px 12px;border:0;background:transparent;color:#667085;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;flex-shrink:0;transition:color .15s,background .15s,padding .22s ease;border-radius:6px;text-align:left;width:100%;overflow:hidden}
-  .zu-drawer-tab:hover{color:#24364b;background:#eef1f5}
-  .zu-drawer-tab.active{color:#123665;background:#eef3f9;font-weight:700}
-  .zu-drawer-tab.active::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;background:#123665;border-radius:0 2px 2px 0}
-  .zu-drawer-tab-label{transition:opacity .15s ease,width .22s ease;overflow:hidden}
-  .zu-drawer-tabs.collapsed .zu-drawer-tab-label{opacity:0;width:0;margin:0}
-  .zu-drawer-tabs.collapsed .zu-drawer-tab{padding:10px;justify-content:center}
-  .zu-drawer-tabs-toggle{display:flex;align-items:center;justify-content:center;width:100%;height:32px;margin-bottom:4px;border:0;background:transparent;color:#8792a2;cursor:pointer;border-radius:6px;flex-shrink:0;transition:background .15s,color .15s}
+  .zu-drawer-tabs-toggle{display:flex;align-items:center;justify-content:center;width:100%;height:34px;margin-bottom:6px;border:0;background:transparent;color:#8792a2;cursor:pointer;border-radius:6px;flex-shrink:0;transition:background .15s,color .15s}
   .zu-drawer-tabs-toggle:hover{background:#eef1f5;color:#24364b}
   .zu-drawer-tabs.collapsed .zu-drawer-tabs-toggle svg{transform:rotate(180deg)}
   .zu-drawer-tabs-toggle svg{transition:transform .22s ease}
+  .zu-drawer-tab{position:relative;display:flex;align-items:center;gap:9px;min-height:40px;padding:9px 12px;border:0;background:transparent;color:#667085;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;flex-shrink:0;text-align:left;width:100%;border-radius:8px;overflow:hidden;transition:color .15s,background .15s,padding .22s ease}
+  .zu-drawer-tab:hover{color:#24364b;background:#eef1f5}
+  .zu-drawer-tab.active{color:#123665;background:#eef3f9;font-weight:700}
+  .zu-drawer-tab.active::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;background:#123665;border-radius:0 2px 2px 0}
+  .zu-drawer-tab-label{transition:opacity .15s ease,width .22s ease;overflow:hidden}
+  .zu-drawer-tabs.collapsed .zu-drawer-tab-label{opacity:0;width:0;margin:0}
+  .zu-drawer-tabs.collapsed .zu-drawer-tab{padding:10px;justify-content:center}
+  .zu-drawer-body{padding:22px 24px;flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .zu-section{padding-top:4px}
+  .zu-section + .zu-section{margin-top:22px;padding-top:18px;border-top:1px solid #edf0f3}
+
+  /* Drawer inner blocks */
   .zu-profile{display:flex;align-items:center;gap:14px;padding-bottom:20px;border-bottom:1px solid var(--zu-line)}
   .zu-profile .zu-avatar{width:62px;height:62px;flex-basis:62px;font-size:18px}
   .zu-profile-name{font-size:18px;font-weight:700;color:#172b45;margin:0 0 5px}
@@ -263,14 +265,15 @@ const PAGE_CSS = `
   .zu-pdf-head{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--zu-line);background:#f8fafc}
   .zu-pdf-body{flex:1;background:#525659;display:flex;flex-direction:column;align-items:center;overflow-y:auto;padding:20px;gap:20px}
   .zu-pdf-loading{display:flex;flex-direction:column;align-items:center;gap:12px;color:#fff;padding:60px}
-  .zu-floating-name{display:none}
-  @media(max-width:900px){
+
+  /* ===== Mobile: bottom sheet + horizontal tabs ===== */
+  @media (max-width:900px){
     .zu-users-page{padding:20px}
     .zu-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
     .zu-filter-panel{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
-  @media(max-width:600px){ 
-    .zu-users-page{padding:15px;margin-top:42px}
+  @media (max-width:600px){
+    .zu-users-page{padding:15px}
     .zu-users-heading{display:block}
     .zu-users-head-actions{margin-top:16px}
     .zu-users-head-actions .zu-btn{flex:1}
@@ -286,13 +289,27 @@ const PAGE_CSS = `
     .zu-detail-grid{grid-template-columns:1fr}
     .zu-form-row{grid-template-columns:1fr}
     .zu-export-menu{right:auto;left:0;width:190px;max-width:calc(100vw - 30px)}
-    .zu-drawer{width:100%}
-    .zu-drawer-tabs{width:140px;padding:8px 6px}
-    .zu-drawer-tabs.collapsed{width:46px;padding:8px 4px}
-    .zu-drawer-tab{padding:9px 10px;font-size:11px}
-    .zu-drawer-tabs.collapsed .zu-drawer-tab{padding:9px}
-    .zu-drawer-body{padding:14px}
     .zu-report-preview{height:300px}
+
+    /* Drawer → bottom sheet */
+    .zu-overlay{align-items:flex-end;justify-content:center}
+    .zu-drawer{width:100%;height:auto;max-height:92vh;border-radius:16px 16px 0 0;animation:zu-sheet .24s ease;padding-bottom:env(safe-area-inset-bottom,0)}
+    @keyframes zu-sheet{from{transform:translateY(100%)}to{transform:translateY(0)}}
+    .zu-drawer-head{padding:14px 14px 12px;border-radius:16px 16px 0 0}
+    .zu-drawer-head::before{content:"";position:absolute;top:6px;left:50%;transform:translateX(-50%);width:38px;height:4px;border-radius:99px;background:#d9dfe7}
+    .zu-drawer-head .zu-icon-btn{width:40px;height:40px}
+    .zu-drawer-layout{flex-direction:column}
+    .zu-drawer-tabs,.zu-drawer-tabs.collapsed{width:100%;height:auto;flex-direction:row;flex-wrap:nowrap;gap:4px;padding:8px 12px;border-right:0;border-bottom:1px solid var(--zu-line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+    .zu-drawer-tabs::-webkit-scrollbar{display:none}
+    .zu-drawer-tabs-toggle{display:none}
+    .zu-drawer-tab{width:auto;flex:0 0 auto;min-height:38px;padding:8px 14px;border-radius:99px;background:#f5f7fa;font-size:12px}
+    .zu-drawer-tab:hover{background:#eef1f5}
+    .zu-drawer-tab.active{background:#123665;color:#fff}
+    .zu-drawer-tab.active::before{display:none}
+    .zu-drawer-tab-label{opacity:1 !important;width:auto !important;margin:0 !important}
+    .zu-drawer-tabs.collapsed .zu-drawer-tab{padding:8px 14px;justify-content:flex-start}
+    .zu-drawer-body{padding:16px 14px 24px}
+    .zu-section + .zu-section{margin-top:18px;padding-top:14px}
   }
   @media(max-width:390px){.zu-filter-panel{grid-template-columns:1fr}.zu-stat-note{font-size:10px}.zu-detail-grid{grid-template-columns:1fr}}
 `;
@@ -403,7 +420,7 @@ function DrawerSkeleton() {
    ========================================================= */
 function MemberIDCardPreview({ user, profileImage }) {
   const styles = {
-    card: { position: "relative", width: "100%", maxWidth: 600, aspectRatio: "1.58 / 1", borderRadius: "clamp(8px, 2.6vw, 16px)", backgroundImage: `url('${CARD_BG_URL}')`, backgroundSize: "100% 100%", backgroundPosition: "center", backgroundRepeat: "no-repeat", boxShadow: "0 14px 30px rgba(20,44,76,0.18)", boxSizing: "border-box", overflow: "hidden", fontFamily: "'Inter', sans-serif", containerType: "inline-size" },
+card: { position: "relative", width: "100%", maxWidth: 380, aspectRatio: "1.58 / 1", borderRadius: "clamp(8px, 2.6vw, 16px)", backgroundImage: `url('${CARD_BG_URL}')`, backgroundSize: "100% 100%", backgroundPosition: "center", backgroundRepeat: "no-repeat", boxShadow: "0 14px 30px rgba(20,44,76,0.18)", boxSizing: "border-box", overflow: "hidden", fontFamily: "'Inter', sans-serif", containerType: "inline-size" },
     cardAvatar: { position: "absolute", top: "25%", right: "6%", width: "29%", height: "58%", borderRadius: "clamp(4px, 1.3cqw, 8px)", overflow: "hidden", background: "#f1f5f9", border: "clamp(1px, 0.33cqw, 2px) solid #19385f", boxShadow: "0 20px 30px rgb(1,1,53)", display: "flex", alignItems: "center", justifyContent: "center" },
     cardAvatarImg: { width: "100%", height: "100%", objectFit: "cover" },
     cardPersonInfo2: { position: "absolute", top: "15.6%", left: "9%", width: "60%", display: "flex", flexDirection: "column", gap: "2px" },
@@ -480,16 +497,21 @@ export default function UsersPage() {
   const [drawerLoading, setDrawerLoading] = useState(false);
   const [drawerData, setDrawerData] = useState({ attendance: null, feedback: [], birthday: null, email: null, executive: [], emailLogs: [], executivePositions: [], tickers: [] });
   const [drawerSection, setDrawerSection] = useState("overview");
-    const [drawerTabsCollapsed, setDrawerTabsCollapsed] = useState(false);
+  const [drawerTabsCollapsed, setDrawerTabsCollapsed] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [editForm, setEditForm] = useState({});
   const [saving, setSaving] = useState(false);
+    const [downloadingReportId, setDownloadingReportId] = useState(null);
   const [semesters, setSemesters] = useState([]);
   const [selectedSemester, setSelectedSemester] = useState("");
   const [reportPreviewUser, setReportPreviewUser] = useState(null);
   const [reportPreviewUrl, setReportPreviewUrl] = useState(null);
   const [reportPreviewLoading, setReportPreviewLoading] = useState(false);
+
   const [reportPreviewError, setReportPreviewError] = useState("");
+  const [sharingUser, setSharingUser] = useState(null);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareCaption, setShareCaption] = useState("");
   const [reportNumPages, setReportNumPages] = useState(null);
   const [birthdayEditMode, setBirthdayEditMode] = useState(false);
   const [birthdayForm, setBirthdayForm] = useState({ birthDate: "", birthdayOptIn: true, birthdayMessage: "" });
@@ -499,14 +521,25 @@ export default function UsersPage() {
   const [executiveAssignModal, setExecutiveAssignModal] = useState(null);
   const [tickerModal, setTickerModal] = useState(null);
   const [tickerForm, setTickerForm] = useState({
-    text: "", title: "", style: "rotate", color: "purple",
-    customBg: "#7c3aed", linkUrl: "", linkText: "",
-    priority: 5, dismissible: true, requireAck: false,
-    sendPushNotification: false, endAt: "", active: true,
+    text: "",
+    title: "",
+    style: "rotate",
+    color: "purple",
+    customBg: "#7c3aed",
+    customText: "",
+    linkUrl: "",
+    linkText: "",
+    priority: 5,
+    dismissible: true,
+    requireAck: false,
+    sendPushNotification: false,
+    startAt: "",
+    endAt: "",
+    active: true,
   });
   const [tickerSaving, setTickerSaving] = useState(false);
-    const [editingTicker, setEditingTicker] = useState(null);
-      const [savingTicker, setSavingTicker] = useState(false);
+  const [editingTicker, setEditingTicker] = useState(null);
+  const [savingTicker, setSavingTicker] = useState(false);
 
   const notify = useCallback((message, type = "success") => {
     setNotification({ message, type });
@@ -559,6 +592,14 @@ export default function UsersPage() {
     return () => { if (notificationTimer.current) clearTimeout(notificationTimer.current); };
   }, [fetchUsers, fetchJumuia, fetchSemesters]);
 
+  /* Lock background scroll while drawer is open */
+  useEffect(() => {
+    if (!activeUser) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [activeUser]);
+
   useEffect(() => {
     const closeMenus = (event) => {
       if (menuRef.current && !menuRef.current.contains(event.target)) setOpenMenuId(null);
@@ -591,7 +632,7 @@ export default function UsersPage() {
     let userInteracting = false;
     let interactionTimer = null;
 
-      const markInteraction = () => {
+    const markInteraction = () => {
       userInteracting = true;
       if (interactionTimer) clearTimeout(interactionTimer);
       interactionTimer = setTimeout(() => { userInteracting = false; }, 800);
@@ -630,7 +671,7 @@ export default function UsersPage() {
     const handleTouchStart = () => markInteraction();
     const handleTouchMove = () => markInteraction();
 
-     node.addEventListener("mousemove", handleMove);
+    node.addEventListener("mousemove", handleMove);
     node.addEventListener("mouseleave", handleLeave);
     node.addEventListener("wheel", handleWheel, { passive: true });
     node.addEventListener("touchstart", handleTouchStart, { passive: true });
@@ -898,6 +939,7 @@ export default function UsersPage() {
           style: tickerForm.style,
           color: tickerForm.color,
           customBg: tickerForm.color === "custom" ? tickerForm.customBg : null,
+          customText: tickerForm.color === "custom" ? "#ffffff" : null,
           linkUrl: tickerForm.linkUrl || null,
           linkText: tickerForm.linkText || null,
           target: "user",
@@ -906,7 +948,7 @@ export default function UsersPage() {
           dismissible: tickerForm.dismissible,
           requireAck: tickerForm.requireAck,
           sendPushNotification: tickerForm.sendPushNotification,
-          startAt: new Date().toISOString(),
+          startAt: tickerForm.startAt ? new Date(tickerForm.startAt).toISOString() : new Date().toISOString(),
           endAt: tickerForm.endAt ? new Date(tickerForm.endAt).toISOString() : null,
           active: tickerForm.active,
         },
@@ -915,10 +957,21 @@ export default function UsersPage() {
       notify(`Ticker sent to ${tickerModal.fullName}`);
       setTickerModal(null);
       setTickerForm({
-        text: "", title: "", style: "rotate", color: "purple",
-        customBg: "#7c3aed", linkUrl: "", linkText: "",
-        priority: 5, dismissible: true, requireAck: false,
-        sendPushNotification: false, endAt: "", active: true,
+        text: "",
+        title: "",
+        style: "rotate",
+        color: "purple",
+        customBg: "#7c3aed",
+        customText: "",
+        linkUrl: "",
+        linkText: "",
+        priority: 5,
+        dismissible: true,
+        requireAck: false,
+        sendPushNotification: false,
+        startAt: "",
+        endAt: "",
+        active: true,
       });
     } catch (err) {
       notify(err.response?.data?.error || "Failed to send ticker", "error");
@@ -927,7 +980,7 @@ export default function UsersPage() {
     }
   };
 
-    const toggleTickerActive = async (tickerId) => {
+  const toggleTickerActive = async (tickerId) => {
     try {
       await axios.patch(`${BASE_URL}/api/ticker/admin/${tickerId}/toggle`, {}, authConfig);
       notify("Ticker updated");
@@ -960,14 +1013,24 @@ export default function UsersPage() {
 
   const openReportPreview = async () => {
     if (!activeUser?.id || !selectedSemester) return notify("Select a semester first", "error");
-    setReportPreviewUser(activeUser); setReportPreviewLoading(true); setReportPreviewError(""); setReportNumPages(null);
+    setReportPreviewUser(activeUser);
+    setReportPreviewLoading(true);
+    setReportPreviewError("");
+    setReportNumPages(null);
     if (reportPreviewUrl) { window.URL.revokeObjectURL(reportPreviewUrl); setReportPreviewUrl(null); }
     try {
-      const response = await axios.get(`${BASE_URL}/api/semesters/${selectedSemester}/report/${activeUser.id}/download`, { ...authConfig, responseType: "blob" });
+      const response = await axios.get(
+        `${BASE_URL}/api/semesters/${selectedSemester}/report/${activeUser.id}/download`,
+        { ...authConfig, responseType: "blob" }
+      );
       const blob = new Blob([response.data], { type: "application/pdf" });
       setReportPreviewUrl(window.URL.createObjectURL(blob));
-    } catch { setReportPreviewError("Failed to generate report preview"); setReportPreviewUser(null); }
-    finally { setReportPreviewLoading(false); }
+    } catch (err) {
+      console.error("Report preview error:", err);
+      setReportPreviewError(err?.response?.data?.error || "Failed to generate report preview");
+    } finally {
+      setReportPreviewLoading(false);
+    }
   };
 
   const closeReportPreview = () => {
@@ -975,17 +1038,86 @@ export default function UsersPage() {
     setReportPreviewUser(null); setReportNumPages(null);
   };
 
-  const downloadReport = async () => {
-    if (!activeUser?.id || !selectedSemester) return notify("Select a semester first", "error");
+  const downloadReport = async (targetUser) => {
+    const user = targetUser || activeUser;
+    if (!user?.id || !selectedSemester) return notify("Select a semester first", "error");
+    setDownloadingReportId(user.id);
     try {
-      const response = await axios.get(`${BASE_URL}/api/semesters/${selectedSemester}/report/${activeUser.id}/download`, { ...authConfig, responseType: "blob" });
+      const response = await axios.get(
+        `${BASE_URL}/api/semesters/${selectedSemester}/report/${user.id}/download`,
+        { ...authConfig, responseType: "blob" }
+      );
+      const safeName = (user.fullName || "Member").trim().replace(/[^a-zA-Z0-9\s]/g, "").replace(/\s+/g, " ");
+      const safeSemester = (semesters.find((s) => s.id === selectedSemester)?.title || "Semester").trim().replace(/[^a-zA-Z0-9\s]/g, "").replace(/-/g, "").replace(/\s+/g, " ");
       const blob = new Blob([response.data], { type: "application/pdf" });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.href = url; link.download = `${(activeUser.fullName || "Member").replace(/\s+/g, "_")}_report.pdf`;
+      link.href = url;
+      link.download = `${safeName} ${safeSemester} Report.pdf`;
       document.body.appendChild(link); link.click(); link.remove();
-      window.URL.revokeObjectURL(url); notify("Report downloaded");
-    } catch { notify("Failed to download report", "error"); }
+      window.URL.revokeObjectURL(url);
+      notify("Report downloaded");
+    } catch (err) {
+      console.error("Report download error:", err);
+      notify("Failed to download report", "error");
+    } finally {
+      setDownloadingReportId(null);
+    }
+  };
+
+  const openShareModal = async (user) => {
+    if (!selectedSemester) return notify("Select a semester first", "error");
+    setSharingUser(user);
+    setShareLoading(true);
+    setShareCaption("Generating message...");
+    try {
+      const res = await axios.get(`${BASE_URL}/api/semesters/${selectedSemester}/report/${user.id}`, authConfig);
+      const reportData = res.data.report;
+      const stats = reportData.stats;
+      const meetings = reportData.meetings || [];
+      const firstName = (user.fullName || "Member").split(" ")[0];
+      const semesterTitle = semesters.find((s) => s.id === selectedSemester)?.title || "Semester";
+
+      let greeting = `Hello *${firstName}*, `;
+      if (stats.attendanceRate >= 80) greeting += `you have done an excellent job this semester.\n\n`;
+      else if (stats.attendanceRate >= 60) greeting += `great effort this semester. Keep it up.\n\n`;
+      else greeting += `we hope you are doing well. Here is your update.\n\n`;
+
+      let text = greeting;
+      text += `Your attendance record for *${semesterTitle}* is ready.\n\n`;
+      text += `You attended *${stats.attendedMeetings}* out of *${stats.totalMeetings}* meetings, giving you an overall rate of *${stats.attendanceRate}%*.\n\n`;
+
+      const attendedMeetings = meetings.filter((m) => m.status === "Attended");
+      if (attendedMeetings.length > 0) {
+        text += `Here are your last 5 check-ins:\n`;
+        attendedMeetings.slice(0, 5).forEach((entry) => {
+          const dateStr = entry.date ? new Date(entry.date).toLocaleDateString("en-KE", { day: "numeric", month: "short" }) : "N/A";
+          text += `- ${dateStr}: ${entry.title}\n`;
+        });
+        if (attendedMeetings.length > 5) text += `\n...and ${attendedMeetings.length - 5} more in the attached report.\n`;
+      } else {
+        text += `You do not have any attendance recorded for this semester yet.\n`;
+      }
+      setShareCaption(text);
+    } catch (err) {
+      setShareCaption("Failed to load user stats.");
+    } finally {
+      setShareLoading(false);
+    }
+  };
+
+  const executeShare = (platform) => {
+    if (!sharingUser) return;
+    const encodedText = encodeURIComponent(shareCaption);
+    const phone = sharingUser.phone ? sharingUser.phone.replace(/\D/g, "") : "";
+
+    if (platform === "whatsapp") {
+      window.open(phone ? `https://wa.me/${phone}?text=${encodedText}` : `https://wa.me/?text=${encodedText}`, "_blank");
+    } else if (platform === "copy") {
+      navigator.clipboard.writeText(shareCaption);
+      notify("Caption copied to clipboard");
+    }
+    setSharingUser(null);
   };
 
   const exportRows = () => {
@@ -1232,7 +1364,16 @@ export default function UsersPage() {
     { id: "overview", label: "Overview", icon: FiUserCheck },
     { id: "attendance", label: "Attendance", icon: FiCalendar },
     { id: "feedback", label: "Feedback", icon: FiMessageSquare },
-    { id: "birthday", label: "Birthday", icon: FiCamera },
+    { 
+  id: "birthday", 
+  label: (
+    <span>
+      <span style={{ fontSize: '0.55rem' }}>{activeUser?.fullName?.split(' ')[1] || ""}</span>'s Birthday
+    </span>
+  ), 
+  icon: FaBirthdayCake 
+},
+
     { id: "email", label: "Email", icon: FiMail },
     { id: "executive", label: "Executive", icon: FiBriefcase },
     { id: "tickers", label: "Tickers", icon: FiSend },
@@ -1483,10 +1624,11 @@ export default function UsersPage() {
         )}
       </section>
 
-      {activeUser && (
+      {typeof document !== "undefined" && createPortal(
+        activeUser && (
         <div className="zu-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setActiveUser(null); }}>
           <aside className="zu-drawer" role="dialog" aria-modal="true" aria-label="User details">
-                     <div className="zu-drawer-head">
+            <div className="zu-drawer-head">
               <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
                 <div className="zu-avatar" style={{ width: 36, height: 36, fontSize: 12, flexBasis: 36 }}>
                   {avatarUrl(activeUser) ? (
@@ -1532,872 +1674,824 @@ export default function UsersPage() {
               </div>
 
               <div className="zu-drawer-body">
-              {drawerSection === "overview" && editMode ? (
-                <>
-                  <div className="zu-section-label">Edit user profile</div>
-                  <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 16 }}>
-                    <label className="zu-avatar-edit">
-                      <div className="zu-avatar" style={{ width: 62, height: 62, fontSize: 18 }}>
-                        {editForm.profileImagePreview || avatarUrl(activeUser) ? (
-                          <img src={editForm.profileImagePreview || avatarUrl(activeUser)} alt="" />
-                        ) : getInitials(editForm.fullName || activeUser.fullName)}
-                      </div>
-                      <div className="zu-avatar-overlay"><FiCamera size={16} /></div>
-                      <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        setEditForm({ ...editForm, profileImageFile: file, profileImagePreview: URL.createObjectURL(file) });
-                      }} />
-                    </label>
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: "#24364b" }}>{editForm.fullName || "Unnamed user"}</div>
-                      <div style={{ fontSize: 11, color: "#8792a2" }}>Click photo to change</div>
-                    </div>
-                  </div>
-
-                  <div className="zu-form-row">
-                    <div className="zu-field"><label>Full name</label><input value={editForm.fullName} onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })} /></div>
-                    <div className="zu-field"><label>Email</label><input value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} /></div>
-                    <div className="zu-field"><label>Phone</label><input value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} /></div>
-                    <div className="zu-field"><label>Membership no.</label><input value={editForm.membership_number} onChange={(e) => setEditForm({ ...editForm, membership_number: e.target.value })} /></div>
-                    <div className="zu-field"><label>Admission / Reg. no.</label><input value={editForm.admissionNumber} onChange={(e) => setEditForm({ ...editForm, admissionNumber: e.target.value })} /></div>
-                    <div className="zu-field"><label>Account role</label>
-                      <select value={editForm.role} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}>
-                        <option value="member">Member</option><option value="admin">Administrator</option>
-                      </select>
-                    </div>
-                    <div className="zu-field"><label>Special role</label>
-                      <select value={editForm.specialRole} onChange={(e) => setEditForm({ ...editForm, specialRole: e.target.value })}>
-                        <option value="">None</option>
-                        {Object.entries(SPECIAL_ROLES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                      </select>
-                    </div>
-                    <div className="zu-field" style={{ gridColumn: "1 / -1" }}><label>Home Jumuia</label>
-                      <select value={editForm.homeJumuiaId} onChange={(e) => setEditForm({ ...editForm, homeJumuiaId: e.target.value })}>
-                        <option value="">Not assigned</option>
-                        {jumuiaList.map((j) => <option key={j.id} value={j.id}>{j.name}</option>)}
-                      </select>
-                    </div>
-                  </div>
-                  <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-                    <button className="zu-btn zu-btn-primary" onClick={saveUserEdits} disabled={saving}>
-                      {saving ? "Saving…" : <><FiSave size={13} /> Save changes</>}
-                    </button>
-                    <button className="zu-btn" onClick={() => setEditMode(false)} disabled={saving}>Cancel</button>
-                  </div>
-                </>
-              ) : drawerSection === "overview" ? (
-                <>
-                  <div className="zu-profile">
-                    <div className="zu-avatar">
-                      {avatarUrl(activeUser) ? <img src={avatarUrl(activeUser)} alt="" /> : getInitials(activeUser.fullName)}
-                    </div>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <h2 className="zu-profile-name">{activeUser.fullName || "Unnamed user"}</h2>
-                      <div className="zu-profile-email">{activeUser.email || "No email address"}</div>
-                      <div className="zu-profile-meta">
-                        <span className={`zu-role ${activeUser.role === "admin" ? "zu-role-admin" : ""}`}>{getRoleLabel(activeUser.role)}</span>
-                        {activeUser.specialRole && <span className="zu-pill zu-pill-info">{SPECIAL_ROLES[activeUser.specialRole] || activeUser.specialRole}</span>}
-                        <span className="zu-presence"><span className={`zu-presence-dot ${activeUser.online ? "online" : ""}`} />{activeUser.online ? "Online" : "Offline"}</span>
+                {drawerSection === "overview" && editMode ? (
+                  <div className="zu-section">
+                    <div className="zu-section-label">Edit user profile</div>
+                    <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 16 }}>
+                      <label className="zu-avatar-edit">
+                        <div className="zu-avatar" style={{ width: 62, height: 62, fontSize: 18 }}>
+                          {editForm.profileImagePreview || avatarUrl(activeUser) ? (
+                            <img src={editForm.profileImagePreview || avatarUrl(activeUser)} alt="" />
+                          ) : getInitials(editForm.fullName || activeUser.fullName)}
+                        </div>
+                        <div className="zu-avatar-overlay"><FiCamera size={16} /></div>
+                        <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setEditForm({ ...editForm, profileImageFile: file, profileImagePreview: URL.createObjectURL(file) });
+                        }} />
+                      </label>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: "#24364b" }}>{editForm.fullName || "Unnamed user"}</div>
+                        <div style={{ fontSize: 11, color: "#8792a2" }}>Click photo to change</div>
                       </div>
                     </div>
-                    <button className="zu-btn zu-btn-sm zu-btn-primary" onClick={() => setEditMode(true)} title="Edit user"><FiEdit2 size={12} /> Edit</button>
-                  </div>
 
-                  <div className="zu-section-label">Member ID card</div>
-                  <div className="zu-idcard-wrap">
-                    <MemberIDCardPreview user={activeUser} profileImage={avatarUrl(activeUser)} />
-                  </div>
-
-                  <div className="zu-section-label">Account information</div>
-                  <div className="zu-detail-grid">
-                    <div className="zu-detail">
-                      <div className="zu-detail-label">Membership number</div>
-                      <div className="zu-detail-value with-copy">
-                        <span>{activeUser.membership_number || "Not assigned"}</span>
-                        {activeUser.membership_number && <button className="zu-icon-btn" onClick={() => copyValue(activeUser.membership_number, "Membership number")} aria-label="Copy membership number"><FiCopy size={12} /></button>}
+                    <div className="zu-form-row">
+                      <div className="zu-field"><label>Full name</label><input value={editForm.fullName} onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })} /></div>
+                      <div className="zu-field"><label>Email</label><input value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} /></div>
+                      <div className="zu-field"><label>Phone</label><input value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} /></div>
+                      <div className="zu-field"><label>Membership no.</label><input value={editForm.membership_number} onChange={(e) => setEditForm({ ...editForm, membership_number: e.target.value })} /></div>
+                      <div className="zu-field"><label>Admission / Reg. no.</label><input value={editForm.admissionNumber} onChange={(e) => setEditForm({ ...editForm, admissionNumber: e.target.value })} /></div>
+                      <div className="zu-field"><label>Account role</label>
+                        <select value={editForm.role} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}>
+                          <option value="member">Member</option><option value="admin">Administrator</option>
+                        </select>
+                      </div>
+                      <div className="zu-field"><label>Special role</label>
+                        <select value={editForm.specialRole} onChange={(e) => setEditForm({ ...editForm, specialRole: e.target.value })}>
+                          <option value="">None</option>
+                          {Object.entries(SPECIAL_ROLES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                        </select>
+                      </div>
+                      <div className="zu-field" style={{ gridColumn: "1 / -1" }}><label>Home Jumuia</label>
+                        <select value={editForm.homeJumuiaId} onChange={(e) => setEditForm({ ...editForm, homeJumuiaId: e.target.value })}>
+                          <option value="">Not assigned</option>
+                          {jumuiaList.map((j) => <option key={j.id} value={j.id}>{j.name}</option>)}
+                        </select>
                       </div>
                     </div>
-                    <div className="zu-detail">
-                      <div className="zu-detail-label">Account ID</div>
-                      <div className="zu-detail-value with-copy">
-                        <span className="zu-mono">{activeUser.id || "—"}</span>
-                        {activeUser.id && <button className="zu-icon-btn" onClick={() => copyValue(activeUser.id, "Account ID")} aria-label="Copy account ID"><FiCopy size={12} /></button>}
-                      </div>
-                    </div>
-                    <div className="zu-detail"><div className="zu-detail-label">Account role</div><div className="zu-detail-value">{getRoleLabel(activeUser.role)}</div></div>
-                    <div className="zu-detail"><div className="zu-detail-label">Special role</div><div className="zu-detail-value">{SPECIAL_ROLES[activeUser.specialRole] || activeUser.specialRole || "None"}</div></div>
-                    <div className="zu-detail"><div className="zu-detail-label">Member since</div><div className="zu-detail-value">{formatDate(activeUser.createdAt)}</div></div>
-                    <div className="zu-detail"><div className="zu-detail-label">Account created</div><div className="zu-detail-value">{formatDateTime(activeUser.createdAt)}</div></div>
-                  </div>
-
-                  <div className="zu-section-label">Contact information</div>
-                  <div className="zu-detail-grid">
-                    <div className="zu-detail">
-                      <div className="zu-detail-label"><FiMail size={11} style={{ verticalAlign: "middle", marginRight: 5 }} />Email address</div>
-                      <div className="zu-detail-value with-copy">
-                        <span>{activeUser.email || "Not provided"}</span>
-                        {activeUser.email && <button className="zu-icon-btn" onClick={() => copyValue(activeUser.email, "Email")} aria-label="Copy email"><FiCopy size={12} /></button>}
-                      </div>
-                    </div>
-                    <div className="zu-detail">
-                      <div className="zu-detail-label"><FiPhone size={11} style={{ verticalAlign: "middle", marginRight: 5 }} />Phone number</div>
-                      <div className="zu-detail-value with-copy">
-                        <span>{activeUser.phone || "Not provided"}</span>
-                        {activeUser.phone && <button className="zu-icon-btn" onClick={() => copyValue(activeUser.phone, "Phone number")} aria-label="Copy phone"><FiCopy size={12} /></button>}
-                      </div>
+                    <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                      <button className="zu-btn zu-btn-primary" onClick={saveUserEdits} disabled={saving}>
+                        {saving ? "Saving…" : <><FiSave size={13} /> Save changes</>}
+                      </button>
+                      <button className="zu-btn" onClick={() => setEditMode(false)} disabled={saving}>Cancel</button>
                     </div>
                   </div>
+                ) : drawerSection === "overview" ? (
+                  <div className="zu-section">
+                    <div className="zu-profile">
+                      <div className="zu-avatar">
+                        {avatarUrl(activeUser) ? <img src={avatarUrl(activeUser)} alt="" /> : getInitials(activeUser.fullName)}
+                      </div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <h2 className="zu-profile-name">{activeUser.fullName || "Unnamed user"}</h2>
+                        <div className="zu-profile-email">{activeUser.email || "No email address"}</div>
+                        <div className="zu-profile-meta">
+                          <span className={`zu-role ${activeUser.role === "admin" ? "zu-role-admin" : ""}`}>{getRoleLabel(activeUser.role)}</span>
+                          {activeUser.specialRole && <span className="zu-pill zu-pill-info">{SPECIAL_ROLES[activeUser.specialRole] || activeUser.specialRole}</span>}
+                          <span className="zu-presence"><span className={`zu-presence-dot ${activeUser.online ? "online" : ""}`} />{activeUser.online ? "Online" : "Offline"}</span>
+                        </div>
+                      </div>
+                      <button className="zu-btn zu-btn-sm zu-btn-primary" onClick={() => setEditMode(true)} title="Edit user"><FiEdit2 size={12} /> Edit</button>
+                    </div>
 
-                  <div className="zu-section-label">Jumuia assignment</div>
-                  <div className="zu-detail-grid">
-                    <div className="zu-detail"><div className="zu-detail-label"><FiMapPin size={11} style={{ verticalAlign: "middle", marginRight: 5 }} />Home Jumuia</div><div className="zu-detail-value">{activeUser.homeJumuia?.name || "Not assigned"}</div></div>
-                    <div className="zu-detail"><div className="zu-detail-label">Leading Jumuia</div><div className="zu-detail-value">{activeUser.leadingJumuia?.name || "Not applicable"}</div></div>
+                    <div className="zu-section-label">{activeUser?.fullName?.split(' ')[1] || "Member"}'s Membership ID card</div>
+                    <div className="zu-idcard-wrap">
+                      <MemberIDCardPreview user={activeUser} profileImage={avatarUrl(activeUser)} />
+                    </div>
+
+                    <div className="zu-section-label">Account information</div>
+                    <div className="zu-detail-grid">
+                      <div className="zu-detail">
+                        <div className="zu-detail-label">Membership number</div>
+                        <div className="zu-detail-value with-copy">
+                          <span>{activeUser.membership_number || "Not assigned"}</span>
+                          {activeUser.membership_number && <button className="zu-icon-btn" onClick={() => copyValue(activeUser.membership_number, "Membership number")} aria-label="Copy membership number"><FiCopy size={12} /></button>}
+                        </div>
+                      </div>
+                      <div className="zu-detail">
+                        <div className="zu-detail-label">Account ID</div>
+                        <div className="zu-detail-value with-copy">
+                          <span className="zu-mono">{activeUser.id || "—"}</span>
+                          {activeUser.id && <button className="zu-icon-btn" onClick={() => copyValue(activeUser.id, "Account ID")} aria-label="Copy account ID"><FiCopy size={12} /></button>}
+                        </div>
+                      </div>
+                      <div className="zu-detail"><div className="zu-detail-label">Account role</div><div className="zu-detail-value">{getRoleLabel(activeUser.role)}</div></div>
+                      <div className="zu-detail"><div className="zu-detail-label">Special role</div><div className="zu-detail-value">{SPECIAL_ROLES[activeUser.specialRole] || activeUser.specialRole || "None"}</div></div>
+                      <div className="zu-detail"><div className="zu-detail-label">Member since</div><div className="zu-detail-value">{formatDate(activeUser.createdAt)}</div></div>
+                      <div className="zu-detail"><div className="zu-detail-label">Account created</div><div className="zu-detail-value">{formatDateTime(activeUser.createdAt)}</div></div>
+                    </div>
+
+                    <div className="zu-section-label">Contact information</div>
+                    <div className="zu-detail-grid">
+                      <div className="zu-detail">
+                        <div className="zu-detail-label"><FiMail size={11} style={{ verticalAlign: "middle", marginRight: 5 }} />Email address</div>
+                        <div className="zu-detail-value with-copy">
+                          <span>{activeUser.email || "Not provided"}</span>
+                          {activeUser.email && <button className="zu-icon-btn" onClick={() => copyValue(activeUser.email, "Email")} aria-label="Copy email"><FiCopy size={12} /></button>}
+                        </div>
+                      </div>
+                      <div className="zu-detail">
+                        <div className="zu-detail-label"><FiPhone size={11} style={{ verticalAlign: "middle", marginRight: 5 }} />Phone number</div>
+                        <div className="zu-detail-value with-copy">
+                          <span>{activeUser.phone || "Not provided"}</span>
+                          {activeUser.phone && <button className="zu-icon-btn" onClick={() => copyValue(activeUser.phone, "Phone number")} aria-label="Copy phone"><FiCopy size={12} /></button>}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="zu-section-label">Jumuia assignment</div>
+                    <div className="zu-detail-grid">
+                      <div className="zu-detail"><div className="zu-detail-label"><FiMapPin size={11} style={{ verticalAlign: "middle", marginRight: 5 }} />Home Jumuia</div><div className="zu-detail-value">{activeUser.homeJumuia?.name || "Not assigned"}</div></div>
+                      <div className="zu-detail"><div className="zu-detail-label">Leading Jumuia</div><div className="zu-detail-value">{activeUser.leadingJumuia?.name || "Not applicable"}</div></div>
+                    </div>
                   </div>
-                </>
-              ) : null}
+                ) : null}
 
-              {drawerSection === "attendance" && (
-                <>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 10, flexWrap: "wrap" }}>
-                    <div className="zu-section-label" style={{ margin: 0 }}>Attendance summary</div>
-                    <div className="zu-field" style={{ minWidth: 180 }}>
-                      <select
-                        value={selectedSemester}
-                        onChange={(e) => {
-                          setSelectedSemester(e.target.value);
-                          if (activeUser) loadDrawerData(activeUser, e.target.value);
-                        }}
-                        disabled={drawerLoading}
-                      >
-                        <option value="">All time</option>
+                {drawerSection === "attendance" && (
+                  <div className="zu-section">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 10, flexWrap: "wrap" }}>
+                      <div className="zu-section-label" style={{ margin: 0 }}>Attendance summary</div>
+                      <div className="zu-field" style={{ minWidth: 180 }}>
+                        <select
+                          value={selectedSemester}
+                          onChange={(e) => {
+                            setSelectedSemester(e.target.value);
+                            if (activeUser) loadDrawerData(activeUser, e.target.value);
+                          }}
+                          disabled={drawerLoading}
+                        >
+                          <option value="">All time</option>
+                          {semesters.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.title}{s.isCurrent ? " (Current)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    {drawerLoading ? <DrawerSkeleton /> : drawerData.attendance ? (
+                      <>
+                        <div className="zu-mini-stats">
+                          <div className="zu-mini-stat"><div className="zu-mini-stat-value">{drawerData.attendance.attendedMeetings || 0}</div><div className="zu-mini-stat-label">Attended</div></div>
+                          <div className="zu-mini-stat"><div className="zu-mini-stat-value">{drawerData.attendance.totalMeetings || 0}</div><div className="zu-mini-stat-label">Total</div></div>
+                          <div className="zu-mini-stat"><div className="zu-mini-stat-value" style={{ color: getAttendanceColor(drawerData.attendance.attendanceRate || 0) }}>{drawerData.attendance.attendanceRate || 0}%</div><div className="zu-mini-stat-label">Rate</div></div>
+                        </div>
+                        <div style={{ marginBottom: 8, display: "flex", justifyContent: "space-between", fontSize: 11, color: "#667085" }}>
+                          <span>{getAttendanceLabel(drawerData.attendance.attendanceRate || 0)}</span>
+                          <span>{drawerData.attendance.missedMeetings || 0} missed</span>
+                        </div>
+                        <div className="zu-bar-track">
+                          <div className="zu-bar-fill" style={{ width: `${Math.min(drawerData.attendance.attendanceRate || 0, 100)}%`, background: getAttendanceColor(drawerData.attendance.attendanceRate || 0) }} />
+                        </div>
+                        {drawerData.attendance.recentAttendances?.length > 0 && (
+                          <>
+                            <div className="zu-section-label">
+                              <span style={{ fontSize: '0.65rem' }}>{activeUser?.fullName?.split(' ')[1] || "Member"}</span> only attended ({drawerData.attendance.recentAttendances.length}) meetings
+                            </div>
+                            {drawerData.attendance.recentAttendances.map((att, idx) => (
+                              <div key={idx} className="zu-card">
+                                <div className="zu-card-head">
+                                  <span className="zu-card-title">{att.title}</span>
+                                  <span className="zu-pill zu-pill-info">{att.method}</span>
+                                </div>
+                                <div className="zu-card-meta">
+                                  <FiCalendar size={10} style={{ verticalAlign: "middle", marginRight: 4 }} />
+                                  {formatDate(att.date)}
+                                </div>
+                              </div>
+                            ))}
+                          </>
+                        )}
+                      </>
+                    ) : <div className="zu-empty-inline">No attendance records found</div>}
+                  </div>
+                )}
+
+                {drawerSection === "feedback" && (
+                  <div className="zu-section">
+                    <div className="zu-section-label">Feedback submissions</div>
+                    <div style={{ fontSize: 11, color: "#8792a2", marginBottom: 10, lineHeight: 1.5 }}>
+                      Anonymous submissions are not shown here to protect member privacy.
+                    </div>
+                    {drawerLoading ? <DrawerSkeleton /> : drawerData.feedback.length > 0 ? (
+                      drawerData.feedback.map((fb) => (
+                        <div key={fb.id} className="zu-card">
+                          <div className="zu-card-head">
+                            <span className="zu-card-title">{fb.subject}</span>
+                            <span className={`zu-pill ${
+                              fb.status === "RESOLVED" ? "zu-pill-ok" :
+                              fb.status === "PENDING" ? "zu-pill-warn" :
+                              fb.status === "REJECTED" ? "zu-pill-danger" : "zu-pill-neutral"
+                            }`}>{fb.status}</span>
+                          </div>
+                          <div className="zu-card-meta" style={{ marginBottom: 6 }}>{fb.message}</div>
+                          <div className="zu-card-meta">{formatDateTime(fb.createdAt)}</div>
+                        </div>
+                      ))
+                    ) : <div className="zu-empty-inline">No feedback submissions</div>}
+                  </div>
+                )}
+
+                {drawerSection === "birthday" && (
+                  <div className="zu-section">
+                    <div className="zu-section-label">Birthday information</div>
+                    {drawerLoading ? <DrawerSkeleton /> : (
+                      <>
+                                                <div className="zu-card">
+                          <div className="zu-card-head">
+                            <span className="zu-card-title">Birthday record</span>
+                            {!drawerData.birthday ? (
+                              <span className="zu-pill zu-pill-neutral">No record</span>
+                            ) : drawerData.birthday.birthDate ? (
+                              <span className="zu-pill zu-pill-ok">Has birthday</span>
+                            ) : (
+                              <span className="zu-pill zu-pill-warn">No date set</span>
+                            )}
+                          </div>
+                          <div className="zu-card-meta">
+                            {drawerData.birthday?.birthDate ? formatDate(drawerData.birthday.birthDate) : "No birth date recorded"}
+                          </div>
+                          {drawerData.birthday?.birthdayMessage && (
+                            <div style={{ fontSize: 11, color: "#475467", marginTop: 8 }}>{drawerData.birthday.birthdayMessage}</div>
+                          )}
+                        </div>
+                        <div className="zu-report-actions">
+                          <button className="zu-btn zu-btn-sm" onClick={() => processBirthday(activeUser.id)}>Process birthday</button>
+                        </div>
+
+                        <div className="zu-section-label">Birthday photo</div>
+                        <div className="zu-birthday-photo">
+                          {birthdayPhotoPreview || drawerData.birthday?.birthdayPhoto ? (
+                            <img
+                              src={birthdayPhotoPreview || imageUrl(drawerData.birthday.birthdayPhoto)}
+                              alt="Birthday"
+                            />
+                          ) : (
+                            <div className="zu-birthday-photo-empty">No birthday photo</div>
+                          )}
+                        </div>
+                        <div style={{ marginBottom: 12 }}>
+                          <label className="zu-upload-btn">
+                            <FiUpload size={12} /> Upload photo
+                            <input
+                              type="file"
+                              accept="image/*"
+                              style={{ display: "none" }}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                setBirthdayPhotoFile(file);
+                                setBirthdayPhotoPreview(URL.createObjectURL(file));
+                              }}
+                            />
+                          </label>
+                          {birthdayPhotoPreview && (
+                            <button
+                              className="zu-btn zu-btn-sm"
+                              onClick={() => { setBirthdayPhotoFile(null); setBirthdayPhotoPreview(null); }}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="zu-section-label">Edit birthday</div>
+                        <div className="zu-form-row">
+                          <div className="zu-field">
+                            <label>Birth date</label>
+                            <input
+                              type="date"
+                              value={birthdayForm.birthDate || (drawerData.birthday?.birthDate ? drawerData.birthday.birthDate.slice(0, 10) : "")}
+                              onChange={(e) => setBirthdayForm({ ...birthdayForm, birthDate: e.target.value })}
+                            />
+                          </div>
+                          <div className="zu-field">
+                            <label>Opt-in</label>
+                            <select value={birthdayForm.birthdayOptIn ? "yes" : "no"} onChange={(e) => setBirthdayForm({ ...birthdayForm, birthdayOptIn: e.target.value === "yes" })}>
+                              <option value="yes">Enabled</option>
+                              <option value="no">Disabled</option>
+                            </select>
+                          </div>
+                          <div className="zu-field" style={{ gridColumn: "1 / -1" }}>
+                            <label>Birthday message</label>
+                            <textarea
+                              value={birthdayForm.birthdayMessage}
+                              onChange={(e) => setBirthdayForm({ ...birthdayForm, birthdayMessage: e.target.value })}
+                              placeholder="Optional birthday message"
+                            />
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                          <button className="zu-btn zu-btn-primary" onClick={saveBirthday} disabled={saving}>
+                            {saving ? "Saving…" : "Save birthday"}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {drawerSection === "email" && (
+                  <div className="zu-section">
+                    <div className="zu-section-label">Email activity</div>
+                    {drawerLoading ? <DrawerSkeleton /> : (
+                      <>
+                        <div className="zu-card">
+                          <div className="zu-card-head">
+                            <span className="zu-card-title">Subscription status</span>
+                            <span className={`zu-pill ${drawerData.email?.subscribed !== false ? "zu-pill-ok" : "zu-pill-danger"}`}>
+                              {drawerData.email?.subscribed !== false ? "Subscribed" : "Unsubscribed"}
+                            </span>
+                          </div>
+                          <div className="zu-card-meta">{activeUser.email || "No email on file"}</div>
+                        </div>
+                        {drawerData.emailLogs.length > 0 ? drawerData.emailLogs.map((log) => (
+                          <div key={log.id} className="zu-email-row" onClick={() => setEmailPreviewLog(log)}>
+                            <div className="zu-email-body">
+                              <div className="zu-email-subject">{log.subject || "No subject"}</div>
+                            </div>
+                            <span className="zu-email-time">{formatDate(log.sentAt || log.createdAt)}</span>
+                          </div>
+                        )) : <div className="zu-empty-inline">No email history</div>}
+                        <div className="zu-report-actions">
+                          <button className="zu-btn zu-btn-sm" onClick={() => resubscribeEmail(activeUser.id)}>Re-subscribe user</button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {drawerSection === "executive" && (
+                  <div className="zu-section">
+                    <div className="zu-section-label">{activeUser?.fullName?.split(' ')[1] || "Member"} has been assigned executive positions as shown below</div>
+                    {drawerLoading ? <DrawerSkeleton /> : drawerData.executive.length > 0 ? (
+                      drawerData.executive.map((a) => (
+                        <div key={a.id} className="zu-exec-card">
+                          <div className="zu-exec-head">
+                            <span className="zu-exec-title">{a.position?.title || a.positionTitle || "Position"}</span>
+                            <button className="zu-icon-btn" onClick={() => removeExecutiveAppointment(a)} title="Remove" aria-label="Remove appointment"><FiUserMinus size={14} /></button>
+                          </div>
+                          <div className="zu-exec-meta">Assigned {formatDate(a.createdAt || a.assignedAt)}</div>
+                        </div>
+                      ))
+                    ) : <div className="zu-empty-inline">No executive positions assigned</div>}
+                    <div className="zu-report-actions">
+                      <button className="zu-btn zu-btn-sm" onClick={() => setExecutiveAssignModal(activeUser)}>
+                        <FiPlus size={13} /> Assign position
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {drawerSection === "tickers" && (
+                  <div className="zu-section">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                      <div className="zu-section-label" style={{ margin: 0 }}>Tickers sent to this user</div>
+                      <button  className="zu-btn" onClick={() => setTickerModal(activeUser)}>
+                        <FiSend size={12} /> Send ticker
+                      </button>
+                    </div>
+                    {drawerLoading ? <DrawerSkeleton /> : drawerData.tickers.length > 0 ? (
+                      drawerData.tickers.map((t) => {
+                        const colors = {
+                          purple: "#7c3aed", red: "#dc2626", amber: "#f59e0b",
+                          green: "#16a34a", blue: "#2563eb", slate: "#1e293b",
+                        };
+                        const bg = t.color === "custom" ? (t.customBg || "#7c3aed") : (colors[t.color] || "#7c3aed");
+                        return (
+                          <div key={t.id} className="zu-card" style={{ borderLeft: `4px solid ${bg}` }}>
+                            <div className="zu-card-head">
+                              <span className="zu-card-title">{t.title || t.text}</span>
+                              <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                                <span className={`zu-pill ${t.active ? "zu-pill-ok" : "zu-pill-neutral"}`}>
+                                  {t.active ? "Active" : "Paused"}
+                                </span>
+                                {t.requireAck && (
+                                  <span className="zu-pill zu-pill-warn">
+                                    {t.ackCount ? `${t.ackCount} ack` : "Needs ack"}
+                                  </span>
+                                )}
+                                {t.sendPushNotification && (
+                                  <span className="zu-pill zu-pill-info">Push</span>
+                                )}
+                              </div>
+                            </div>
+                            {t.title && (
+                              <div style={{ fontSize: 12, color: "#24364b", marginBottom: 6, wordBreak: "break-word" }}>
+                                {t.text}
+                              </div>
+                            )}
+                            <div className="zu-card-meta">
+                              {t.style} · priority {t.priority}
+                              {t._count?.dismissals ? ` · ${t._count.dismissals} dismissed` : ""}
+                            </div>
+                            {t.linkUrl && t.linkText && (
+                              <div style={{ fontSize: 11, color: "#123665", marginTop: 6 }}>
+                                <FiLink size={10} style={{ verticalAlign: "middle", marginRight: 4 }} />
+                                {t.linkText}
+                              </div>
+                            )}
+                            <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+                              <button
+                                className="zu-btn zu-btn-sm"
+                                onClick={() => toggleTickerActive(t.id)}
+                                title={t.active ? "Pause ticker" : "Resume ticker"}
+                              >
+                                {t.active ? <FiEyeOff size={12} /> : <FiEye size={12} />}
+                                {t.active ? "Pause" : "Resume"}
+                              </button>
+                              <button
+                                className="zu-btn zu-btn-sm"
+                                onClick={() => setEditingTicker(t)}
+                                title="Edit ticker"
+                              >
+                                <FiEdit2 size={12} /> Edit
+                              </button>
+                              <button
+                                className="zu-btn zu-btn-sm zu-btn-danger"
+                                onClick={() => deleteTicker(t.id)}
+                                title="Delete ticker"
+                              >
+                                <FiTrash2 size={12} /> Delete
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="zu-empty-inline">
+                        No tickers sent to this user yet.
+                        <div style={{ marginTop: 12 }}>
+                          <button  className="zu-btn" onClick={() => setTickerModal(activeUser)}>
+                            <FiSend size={12} /> Send first ticker
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Edit modal */}
+                    {editingTicker && (
+                      <div className="zu-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setEditingTicker(null); }}>
+                        <div className="zu-modal" role="dialog" aria-modal="true">
+                          <div className="zu-modal-head">
+                            <span className="zu-modal-title">Edit ticker</span>
+                            <button className="zu-icon-btn" onClick={() => setEditingTicker(null)} aria-label="Close"><FiX size={16} /></button>
+                          </div>
+                          <div className="zu-modal-body">
+                            <div className="zu-field" style={{ marginBottom: 10 }}>
+                              <label>Message *</label>
+                              <textarea
+                                value={editingTicker.text || ""}
+                                onChange={(e) => setEditingTicker({ ...editingTicker, text: e.target.value })}
+                                style={{ minHeight: 70 }}
+                              />
+                            </div>
+                            <div className="zu-form-row">
+                              <div className="zu-field">
+                                <label>Title</label>
+                                <input
+                                  value={editingTicker.title || ""}
+                                  onChange={(e) => setEditingTicker({ ...editingTicker, title: e.target.value })}
+                                />
+                              </div>
+                              <div className="zu-field">
+                                <label>Style</label>
+                                <select
+                                  value={editingTicker.style || "rotate"}
+                                  onChange={(e) => setEditingTicker({ ...editingTicker, style: e.target.value })}
+                                >
+                                  <option value="rotate">Rotate</option>
+                                  <option value="scroll">Scroll</option>
+                                  <option value="static">Static</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div className="zu-field" style={{ marginBottom: 10 }}>
+                              <label>Color</label>
+                              <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap", padding: 14, background: "#fafafa", border: "1px solid #f0f0f0", borderRadius: 12 }}>
+                                <div style={{ display: "flex", gap: 8 }}>
+                                  {[
+                                    { key: "purple", bg: "#7c3aed" },
+                                    { key: "red", bg: "#dc2626" },
+                                    { key: "amber", bg: "#f59e0b" },
+                                    { key: "green", bg: "#16a34a" },
+                                    { key: "blue", bg: "#2563eb" },
+                                    { key: "slate", bg: "#1e293b" },
+                                  ].map((c) => (
+                                    <button
+                                      key={c.key}
+                                      type="button"
+                                      onClick={() => setEditingTicker({ ...editingTicker, color: c.key })}
+                                      style={{
+                                        width: 34, height: 34, borderRadius: "50%",
+                                        border: editingTicker.color === c.key ? "3px solid #0f0f0f" : "3px solid transparent",
+                                        background: c.bg, cursor: "pointer", padding: 0,
+                                        boxShadow: "0 0 0 1px rgba(0,0,0,.06)",
+                                      }}
+                                      title={c.key}
+                                    />
+                                  ))}
+                                </div>
+                                <label style={{ display: "inline-flex", alignItems: "center", gap: 10, padding: "6px 14px 6px 6px", background: "#fff", border: "1px solid #e5e5e5", borderRadius: 999, cursor: "pointer", position: "relative" }}>
+                                  <input
+                                    type="color"
+                                    value={editingTicker.color === "custom" ? editingTicker.customBg || "#7c3aed" : "#7c3aed"}
+                                    onChange={(e) => setEditingTicker({ ...editingTicker, color: "custom", customBg: e.target.value })}
+                                    style={{ position: "absolute", opacity: 0, width: "100%", height: "100%", left: 0, top: 0, cursor: "pointer" }}
+                                  />
+                                  <span style={{ width: 26, height: 26, borderRadius: "50%", background: editingTicker.color === "custom" ? editingTicker.customBg || "#7c3aed" : "#7c3aed" }} />
+                                  <span style={{ fontSize: 12, fontWeight: 600, color: "#525252", fontFamily: "monospace" }}>
+                                    {editingTicker.color === "custom" ? (editingTicker.customBg || "#7c3aed").toUpperCase() : "Any color"}
+                                  </span>
+                                </label>
+                              </div>
+                            </div>
+                            <div className="zu-form-row">
+                              <div className="zu-field">
+                                <label>Priority (1-10)</label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={10}
+                                  value={editingTicker.priority || 5}
+                                  onChange={(e) => setEditingTicker({ ...editingTicker, priority: Number(e.target.value) })}
+                                />
+                              </div>
+                            </div>
+                            <div className="zu-form-row">
+                              <div className="zu-field">
+                                <label>Link URL</label>
+                                <input
+                                  value={editingTicker.linkUrl || ""}
+                                  onChange={(e) => setEditingTicker({ ...editingTicker, linkUrl: e.target.value })}
+                                />
+                              </div>
+                              <div className="zu-field">
+                                <label>Link text</label>
+                                <input
+                                  value={editingTicker.linkText || ""}
+                                  onChange={(e) => setEditingTicker({ ...editingTicker, linkText: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", paddingTop: 4 }}>
+                              <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={editingTicker.dismissible ?? true}
+                                  onChange={(e) => setEditingTicker({ ...editingTicker, dismissible: e.target.checked })}
+                                />
+                                Dismissible
+                              </label>
+                              <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={editingTicker.requireAck ?? false}
+                                  onChange={(e) => setEditingTicker({ ...editingTicker, requireAck: e.target.checked })}
+                                />
+                                Require ack
+                              </label>
+                              <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={editingTicker.sendPushNotification ?? false}
+                                  onChange={(e) => setEditingTicker({ ...editingTicker, sendPushNotification: e.target.checked })}
+                                />
+                                Push
+                              </label>
+                              <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={editingTicker.active ?? true}
+                                  onChange={(e) => setEditingTicker({ ...editingTicker, active: e.target.checked })}
+                                />
+                                Active
+                              </label>
+                            </div>
+                          </div>
+                          <div className="zu-modal-foot">
+                            <button className="zu-btn" onClick={() => setEditingTicker(null)}>Cancel</button>
+                            <button
+                              className="zu-btn zu-btn-primary"
+                              disabled={savingTicker}
+                              onClick={async () => {
+                                setSavingTicker(true);
+                                try {
+                                  await updateTicker(editingTicker.id, {
+                                    text: editingTicker.text,
+                                    title: editingTicker.title || null,
+                                    style: editingTicker.style,
+                                    color: editingTicker.color,
+                                    customBg: editingTicker.color === "custom" ? editingTicker.customBg : null,
+                                    linkUrl: editingTicker.linkUrl || null,
+                                    linkText: editingTicker.linkText || null,
+                                    priority: Number(editingTicker.priority) || 5,
+                                    dismissible: editingTicker.dismissible,
+                                    requireAck: editingTicker.requireAck,
+                                    sendPushNotification: editingTicker.sendPushNotification,
+                                    active: editingTicker.active,
+                                  });
+                                  setEditingTicker(null);
+                                } finally {
+                                  setSavingTicker(false);
+                                }
+                              }}
+                            >
+                              {savingTicker ? (
+                                <>
+                                  <FiRefreshCw size={13} className="zu-spinning" /> Saving…
+                                </>
+                              ) : (
+                                <>
+                                  <FiSave size={13} /> Save changes
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                                {drawerSection === "reports" && (
+                  <div className="zu-section">
+                    <div className="zu-section-label">Semester report</div>
+                    <div className="zu-field" style={{ marginBottom: 12 }}>
+                      <label>Select semester</label>
+                      <select value={selectedSemester} onChange={(e) => setSelectedSemester(e.target.value)}>
+                        <option value="">-- Select semester --</option>
                         {semesters.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.title}{s.isCurrent ? " (Current)" : ""}
-                          </option>
+                          <option key={s.id} value={s.id}>{s.title}{s.isCurrent ? " (Current)" : ""}</option>
                         ))}
                       </select>
                     </div>
-                  </div>
-                  {drawerLoading ? <DrawerSkeleton /> : drawerData.attendance ? (
-                    <>
-                      <div className="zu-mini-stats">
-                        <div className="zu-mini-stat"><div className="zu-mini-stat-value">{drawerData.attendance.attendedMeetings || 0}</div><div className="zu-mini-stat-label">Attended</div></div>
-                        <div className="zu-mini-stat"><div className="zu-mini-stat-value">{drawerData.attendance.totalMeetings || 0}</div><div className="zu-mini-stat-label">Total</div></div>
-                        <div className="zu-mini-stat"><div className="zu-mini-stat-value" style={{ color: getAttendanceColor(drawerData.attendance.attendanceRate || 0) }}>{drawerData.attendance.attendanceRate || 0}%</div><div className="zu-mini-stat-label">Rate</div></div>
-                      </div>
-                      <div style={{ marginBottom: 8, display: "flex", justifyContent: "space-between", fontSize: 11, color: "#667085" }}>
-                        <span>{getAttendanceLabel(drawerData.attendance.attendanceRate || 0)}</span>
-                        <span>{drawerData.attendance.missedMeetings || 0} missed</span>
-                      </div>
-                      <div className="zu-bar-track">
-                        <div className="zu-bar-fill" style={{ width: `${Math.min(drawerData.attendance.attendanceRate || 0, 100)}%`, background: getAttendanceColor(drawerData.attendance.attendanceRate || 0) }} />
-                      </div>
-                      {drawerData.attendance.recentAttendances?.length > 0 && (
-                        <>
-                          <div className="zu-section-label">
-                            All attendance records ({drawerData.attendance.recentAttendances.length})
-                          </div>
-                          {drawerData.attendance.recentAttendances.map((att, idx) => (
-                            <div key={idx} className="zu-card">
-                              <div className="zu-card-head">
-                                <span className="zu-card-title">{att.title}</span>
-                                <span className="zu-pill zu-pill-info">{att.method}</span>
-                              </div>
-                              <div className="zu-card-meta">
-                                <FiCalendar size={10} style={{ verticalAlign: "middle", marginRight: 4 }} />
-                                {formatDate(att.date)}
-                              </div>
-                            </div>
-                          ))}
-                        </>
-                      )}
-                    </>
-                  ) : <div className="zu-empty-inline">No attendance records found</div>}
-                </>
-              )}
-
-              {drawerSection === "feedback" && (
-                <>
-                  <div className="zu-section-label">Feedback submissions</div>
-                  <div style={{ fontSize: 11, color: "#8792a2", marginBottom: 10, lineHeight: 1.5 }}>
-                    Anonymous submissions are not shown here to protect member privacy.
-                  </div>
-                  {drawerLoading ? <DrawerSkeleton /> : drawerData.feedback.length > 0 ? (
-                    drawerData.feedback.map((fb) => (
-                      <div key={fb.id} className="zu-card">
-                        <div className="zu-card-head">
-                          <span className="zu-card-title">{fb.subject}</span>
-                          <span className={`zu-pill ${
-                            fb.status === "RESOLVED" ? "zu-pill-ok" :
-                            fb.status === "PENDING" ? "zu-pill-warn" :
-                            fb.status === "REJECTED" ? "zu-pill-danger" : "zu-pill-neutral"
-                          }`}>{fb.status}</span>
-                        </div>
-                        <div className="zu-card-meta" style={{ marginBottom: 6 }}>{fb.type?.replace("_", " ")} · {formatDate(fb.createdAt)}</div>
-                        <div style={{ fontSize: 11, color: "#475467", lineHeight: 1.5 }}>
-                          {fb.description?.slice(0, 140)}{fb.description?.length > 140 ? "…" : ""}
-                        </div>
-                      </div>
-                    ))
-                  ) : <div className="zu-empty-inline">No feedback submitted</div>}
-                </>
-              )}
-
-              {drawerSection === "birthday" && (
-                <>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                    <div className="zu-section-label" style={{ margin: 0 }}>Birthday settings</div>
-                    {drawerData.birthday && !birthdayEditMode && (
-                      <button className="zu-btn zu-btn-sm zu-btn-primary" onClick={() => {
-                        setBirthdayEditMode(true);
-                        setBirthdayForm({
-                          birthDate: drawerData.birthday.birthDate ? new Date(drawerData.birthday.birthDate).toISOString().split("T")[0] : "",
-                          birthdayOptIn: drawerData.birthday.birthdayOptIn !== undefined ? drawerData.birthday.birthdayOptIn : true,
-                          birthdayMessage: drawerData.birthday.birthdayMessage || "",
-                        });
-                        setBirthdayPhotoPreview(imageUrl(drawerData.birthday.birthdayPhoto));
-                      }}>
-                        <FiEdit2 size={12} /> Edit
+                    <div className="zu-report-actions">
+                      <button
+                        className="zu-btn"
+                        onClick={openReportPreview}
+                        disabled={reportPreviewLoading}
+                      >
+                        <FiEye size={13} />{reportPreviewLoading ? "Loading…" : "Preview"}
                       </button>
-                    )}
-                  </div>
-                  {drawerLoading ? <DrawerSkeleton /> : birthdayEditMode ? (
-                    <>
-                      <div className="zu-field" style={{ marginBottom: 10 }}>
-                        <label>Birthday photo</label>
-                        <div className="zu-birthday-photo">
-                          {birthdayPhotoPreview ? <img src={birthdayPhotoPreview} alt="Birthday" /> : <div className="zu-birthday-photo-empty">No photo uploaded</div>}
-                        </div>
-                        <div>
-                          <label className="zu-upload-btn">
-                            <FiUpload size={12} /> {birthdayPhotoPreview ? "Change photo" : "Upload photo"}
-                            <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (!file) return;
-                              setBirthdayPhotoFile(file);
-                              setBirthdayPhotoPreview(URL.createObjectURL(file));
-                            }} />
-                          </label>
-                          {birthdayPhotoPreview && (
-                            <button className="zu-upload-btn" onClick={() => { setBirthdayPhotoFile(null); setBirthdayPhotoPreview(null); }}>
-                              <FiX size={12} /> Remove
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <div className="zu-form-row">
-                        <div className="zu-field"><label>Birth date *</label><input type="date" value={birthdayForm.birthDate} onChange={(e) => setBirthdayForm({ ...birthdayForm, birthDate: e.target.value })} /></div>
-                        <div className="zu-field"><label>Opt in</label>
-                          <select value={birthdayForm.birthdayOptIn ? "yes" : "no"} onChange={(e) => setBirthdayForm({ ...birthdayForm, birthdayOptIn: e.target.value === "yes" })}>
-                            <option value="yes">Yes</option><option value="no">No</option>
-                          </select>
-                        </div>
-                      </div>
-                      <div className="zu-field" style={{ marginBottom: 10 }}>
-                        <label>Personal message</label>
-                        <textarea value={birthdayForm.birthdayMessage} onChange={(e) => setBirthdayForm({ ...birthdayForm, birthdayMessage: e.target.value })} placeholder="Write a personal birthday message" />
-                      </div>
-                      <div style={{ display: "flex", gap: 8 }}>
-                        <button className="zu-btn zu-btn-primary" onClick={saveBirthday} disabled={saving}>
-                          {saving ? "Saving…" : <><FiSave size={13} /> Save birthday</>}
-                        </button>
-                        <button className="zu-btn" onClick={() => { setBirthdayEditMode(false); setBirthdayPhotoFile(null); setBirthdayPhotoPreview(null); }} disabled={saving}>Cancel</button>
-                      </div>
-                    </>
-                  ) : drawerData.birthday ? (
-                    <>
-                      <div className="zu-birthday-photo">
-                        {drawerData.birthday.birthdayPhoto ? <img src={imageUrl(drawerData.birthday.birthdayPhoto)} alt="Birthday" /> : <div className="zu-birthday-photo-empty">No birthday photo</div>}
-                      </div>
-                      <div className="zu-detail-grid">
-                        <div className="zu-detail"><div className="zu-detail-label">Birth date</div><div className="zu-detail-value">{formatDate(drawerData.birthday.birthDate)}</div></div>
-                        <div className="zu-detail"><div className="zu-detail-label">Opt-in</div><div className="zu-detail-value">
-                          <span className={`zu-pill ${drawerData.birthday.birthdayOptIn ? "zu-pill-ok" : "zu-pill-neutral"}`}>{drawerData.birthday.birthdayOptIn ? "Yes" : "No"}</span>
-                        </div></div>
-                        <div className="zu-detail"><div className="zu-detail-label">Advert</div><div className="zu-detail-value">
-                          <span className={`zu-pill ${drawerData.birthday.birthdayAdvertId ? "zu-pill-ok" : "zu-pill-neutral"}`}>{drawerData.birthday.birthdayAdvertId ? "Created" : "Not created"}</span>
-                        </div></div>
-                        <div className="zu-detail"><div className="zu-detail-label">Photo</div><div className="zu-detail-value">{drawerData.birthday.birthdayPhoto ? "Uploaded" : "None"}</div></div>
-                      </div>
-                      {drawerData.birthday.birthdayMessage && (
-                        <>
-                          <div className="zu-section-label">Personal message</div>
-                          <div className="zu-card" style={{ fontSize: 11, color: "#475467", lineHeight: 1.6 }}>{drawerData.birthday.birthdayMessage}</div>
-                        </>
-                      )}
-                      <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-                        <button className="zu-btn zu-btn-sm" onClick={() => toggleOptIn(activeUser.id, drawerData.birthday.birthdayOptIn)}>
-                          {drawerData.birthday.birthdayOptIn ? <FiEyeOff size={12} /> : <FiEye size={12} />}
-                          {drawerData.birthday.birthdayOptIn ? "Opt out" : "Opt in"}
-                        </button>
-                        {!drawerData.birthday.birthdayAdvertId && (
-                          <button className="zu-btn zu-btn-sm zu-btn-primary" onClick={() => processBirthday(activeUser.id)}>
-                            <FiSend size={12} /> Process birthday
-                          </button>
+                      <button className="zu-btn" onClick={() => openShareModal(activeUser)} disabled={!selectedSemester}>
+                        <FiSend size={13} /> Share
+                      </button>
+                      <button
+                        className="zu-btn"
+                        onClick={() => downloadReport(activeUser)}
+                        disabled={!selectedSemester || downloadingReportId === activeUser?.id}
+                      >
+                        {downloadingReportId === activeUser?.id ? (
+                          <>
+                            <FiRefreshCw size={13} className="zu-spinning" /> Downloading…
+                          </>
+                        ) : (
+                          <>
+                            <FiDownload size={13} /> PDF
+                          </>
                         )}
-                      </div>
-                    </>
-                  ) : <div className="zu-empty-inline">This user has not opted in for birthday features</div>}
-                </>
-              )}
-
-              {drawerSection === "email" && (
-                <>
-                  <div className="zu-section-label">Email status</div>
-                  {drawerLoading ? <DrawerSkeleton /> : drawerData.email ? (
-                    <div className="zu-detail-grid">
-                      <div className="zu-detail"><div className="zu-detail-label">Email status</div><div className="zu-detail-value">
-                        <span className={`zu-pill ${
-                          drawerData.email.emailStatus === "active" ? "zu-pill-ok" :
-                          drawerData.email.emailStatus === "unsubscribed" ? "zu-pill-danger" :
-                          drawerData.email.emailStatus === "bounced" ? "zu-pill-warn" : "zu-pill-neutral"
-                        }`}>{drawerData.email.emailStatus}</span>
-                      </div></div>
-                      <div className="zu-detail"><div className="zu-detail-label">Role</div><div className="zu-detail-value">{drawerData.email.role || "Member"}</div></div>
-                    </div>
-                  ) : <div className="zu-empty-inline">No email status record found</div>}
-
-                  {drawerData.email?.emailStatus === "unsubscribed" && (
-                    <div style={{ marginTop: 12 }}>
-                      <button className="zu-btn zu-btn-primary zu-btn-sm" onClick={() => resubscribeEmail(activeUser.id)}>
-                        <FiUnlock size={12} /> Re-subscribe to emails
                       </button>
                     </div>
-                  )}
-
-                  <div className="zu-section-label">Email history ({drawerData.emailLogs.length})</div>
-                  {drawerLoading ? <DrawerSkeleton /> : drawerData.emailLogs.length > 0 ? (
-                    drawerData.emailLogs.map((log, idx) => (
-                      <div key={idx} className="zu-email-row" onClick={() => setEmailPreviewLog(log)}>
-                        <span className={`zu-pill ${
-                          log.eventType === "delivered" ? "zu-pill-ok" :
-                          log.eventType === "opened" ? "zu-pill-info" :
-                          log.eventType === "clicked" ? "zu-pill-neutral" :
-                          log.eventType === "hard_bounce" || log.eventType === "soft_bounce" ? "zu-pill-warn" :
-                          log.eventType === "unsubscribe" ? "zu-pill-danger" : "zu-pill-neutral"
-                        }`}>{log.eventType}</span>
-                        <div className="zu-email-body">
-                          <div className="zu-email-subject">{log.subject || "No subject"}</div>
-                        </div>
-                        <span className="zu-email-time">{formatDate(log.createdAt)}</span>
-                        <FiEye size={13} style={{ color: "#8792a2", flexShrink: 0 }} />
-                      </div>
-                    ))
-                  ) : <div className="zu-empty-inline">No email history found</div>}
-                </>
-              )}
-
-              {drawerSection === "executive" && (
-                <>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                    <div className="zu-section-label" style={{ margin: 0 }}>Executive appointments</div>
-                    <button className="zu-btn zu-btn-sm zu-btn-primary" onClick={() => setExecutiveAssignModal({ userId: activeUser.id })}>
-                      <FiUserPlus size={12} /> Appoint
-                    </button>
+                    <p style={{ fontSize: 11, color: "#8792a2", marginTop: 10, lineHeight: 1.5 }}>
+                      Preview, download, or share the official semester attendance certificate.
+                    </p>
                   </div>
-                  {drawerLoading ? <DrawerSkeleton /> : drawerData.executive.length > 0 ? (
-                    drawerData.executive.map((assignment, idx) => (
-                      <div key={idx} className="zu-exec-card">
-                        <div className="zu-exec-head">
-                          <span className="zu-exec-title">{assignment.position?.title || "Position"}</span>
-                          <button className="zu-icon-btn" onClick={() => removeExecutiveAppointment(assignment)} title="Remove appointment">
-                            <FiUserMinus size={14} style={{ color: "#b42318" }} />
-                          </button>
-                        </div>
-                        <div className="zu-exec-meta">
-                          {assignment.position?.category || "Executive"} · Appointed {formatDate(assignment.createdAt || assignment.assignedAt)}
-                        </div>
-                      </div>
-                    ))
-                  ) : <div className="zu-empty-inline">No executive appointments</div>}
-                </>
-              )}
-
-                         {drawerSection === "tickers" && (
-                <>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                    <div className="zu-section-label" style={{ margin: 0 }}>Tickers sent to this user</div>
-                    <button className="zu-btn zu-btn-sm zu-btn-primary" onClick={() => setTickerModal(activeUser)}>
-                      <FiSend size={12} /> Send ticker
-                    </button>
-                  </div>
-                  {drawerLoading ? <DrawerSkeleton /> : drawerData.tickers.length > 0 ? (
-                    drawerData.tickers.map((t) => {
-                      const colors = {
-                        purple: "#7c3aed", red: "#dc2626", amber: "#f59e0b",
-                        green: "#16a34a", blue: "#2563eb", slate: "#1e293b",
-                      };
-                      const bg = t.color === "custom" ? (t.customBg || "#7c3aed") : (colors[t.color] || "#7c3aed");
-                      return (
-                        <div key={t.id} className="zu-card" style={{ borderLeft: `4px solid ${bg}` }}>
-                          <div className="zu-card-head">
-                            <span className="zu-card-title">{t.title || t.text}</span>
-                            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                              <span className={`zu-pill ${t.active ? "zu-pill-ok" : "zu-pill-neutral"}`}>
-                                {t.active ? "Active" : "Paused"}
-                              </span>
-                              {t.requireAck && (
-                                <span className="zu-pill zu-pill-warn">
-                                  {t.ackCount ? `${t.ackCount} ack` : "Needs ack"}
-                                </span>
-                              )}
-                              {t.sendPushNotification && (
-                                <span className="zu-pill zu-pill-info">Push</span>
-                              )}
-                            </div>
-                          </div>
-                          {t.title && (
-                            <div style={{ fontSize: 12, color: "#24364b", marginBottom: 6, wordBreak: "break-word" }}>
-                              {t.text}
-                            </div>
-                          )}
-                          <div className="zu-card-meta">
-                            {t.style} · priority {t.priority}
-                            {t._count?.dismissals ? ` · ${t._count.dismissals} dismissed` : ""}
-                          </div>
-                          {t.linkUrl && t.linkText && (
-                            <div style={{ fontSize: 11, color: "#123665", marginTop: 6 }}>
-                              <FiLink size={10} style={{ verticalAlign: "middle", marginRight: 4 }} />
-                              {t.linkText}
-                            </div>
-                          )}
-                          <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
-                            <button
-                              className="zu-btn zu-btn-sm"
-                              onClick={() => toggleTickerActive(t.id)}
-                              title={t.active ? "Pause ticker" : "Resume ticker"}
-                            >
-                              {t.active ? <FiEyeOff size={12} /> : <FiEye size={12} />}
-                              {t.active ? "Pause" : "Resume"}
-                            </button>
-                            <button
-                              className="zu-btn zu-btn-sm"
-                              onClick={() => setEditingTicker(t)}
-                              title="Edit ticker"
-                            >
-                              <FiEdit2 size={12} /> Edit
-                            </button>
-                            <button
-                              className="zu-btn zu-btn-sm zu-btn-danger"
-                              onClick={() => deleteTicker(t.id)}
-                              title="Delete ticker"
-                            >
-                              <FiTrash2 size={12} /> Delete
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <div className="zu-empty-inline">
-                      No tickers sent to this user yet.
-                      <div style={{ marginTop: 12 }}>
-                        <button className="zu-btn zu-btn-sm zu-btn-primary" onClick={() => setTickerModal(activeUser)}>
-                          <FiSend size={12} /> Send first ticker
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Edit modal */}
-                  {editingTicker && (
-                    <div className="zu-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setEditingTicker(null); }}>
-                      <div className="zu-modal" role="dialog" aria-modal="true">
-                        <div className="zu-modal-head">
-                          <span className="zu-modal-title">Edit ticker</span>
-                          <button className="zu-icon-btn" onClick={() => setEditingTicker(null)}><FiX size={16} /></button>
-                        </div>
-                        <div className="zu-modal-body">
-                          <div className="zu-field" style={{ marginBottom: 10 }}>
-                            <label>Message *</label>
-                            <textarea
-                              value={editingTicker.text || ""}
-                              onChange={(e) => setEditingTicker({ ...editingTicker, text: e.target.value })}
-                              style={{ minHeight: 70 }}
-                            />
-                          </div>
-                          <div className="zu-form-row">
-                            <div className="zu-field">
-                              <label>Title</label>
-                              <input
-                                value={editingTicker.title || ""}
-                                onChange={(e) => setEditingTicker({ ...editingTicker, title: e.target.value })}
-                              />
-                            </div>
-                            <div className="zu-field">
-                              <label>Style</label>
-                              <select
-                                value={editingTicker.style || "rotate"}
-                                onChange={(e) => setEditingTicker({ ...editingTicker, style: e.target.value })}
-                              >
-                                <option value="rotate">Rotate</option>
-                                <option value="scroll">Scroll</option>
-                                <option value="static">Static</option>
-                              </select>
-                            </div>
-                          </div>
-                          <div className="zu-form-row">
-                            <div className="zu-field">
-                              <label>Color</label>
-                              <select
-                                value={editingTicker.color || "purple"}
-                                onChange={(e) => setEditingTicker({ ...editingTicker, color: e.target.value })}
-                              >
-                                <option value="purple">Purple</option>
-                                <option value="red">Red</option>
-                                <option value="amber">Amber</option>
-                                <option value="green">Green</option>
-                                <option value="blue">Blue</option>
-                                <option value="slate">Slate</option>
-                                <option value="custom">Custom</option>
-                              </select>
-                            </div>
-                            <div className="zu-field">
-                              <label>Priority (1-10)</label>
-                              <input
-                                type="number"
-                                min={1}
-                                max={10}
-                                value={editingTicker.priority || 5}
-                                onChange={(e) => setEditingTicker({ ...editingTicker, priority: Number(e.target.value) })}
-                              />
-                            </div>
-                          </div>
-                          <div className="zu-form-row">
-                            <div className="zu-field">
-                              <label>Link URL</label>
-                              <input
-                                value={editingTicker.linkUrl || ""}
-                                onChange={(e) => setEditingTicker({ ...editingTicker, linkUrl: e.target.value })}
-                              />
-                            </div>
-                            <div className="zu-field">
-                              <label>Link text</label>
-                              <input
-                                value={editingTicker.linkText || ""}
-                                onChange={(e) => setEditingTicker({ ...editingTicker, linkText: e.target.value })}
-                              />
-                            </div>
-                          </div>
-                          <div style={{ display: "flex", gap: 14, flexWrap: "wrap", paddingTop: 4 }}>
-                            <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
-                              <input
-                                type="checkbox"
-                                checked={editingTicker.dismissible ?? true}
-                                onChange={(e) => setEditingTicker({ ...editingTicker, dismissible: e.target.checked })}
-                              />
-                              Dismissible
-                            </label>
-                            <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
-                              <input
-                                type="checkbox"
-                                checked={editingTicker.requireAck ?? false}
-                                onChange={(e) => setEditingTicker({ ...editingTicker, requireAck: e.target.checked })}
-                              />
-                              Require ack
-                            </label>
-                            <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
-                              <input
-                                type="checkbox"
-                                checked={editingTicker.sendPushNotification ?? false}
-                                onChange={(e) => setEditingTicker({ ...editingTicker, sendPushNotification: e.target.checked })}
-                              />
-                              Push
-                            </label>
-                            <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
-                              <input
-                                type="checkbox"
-                                checked={editingTicker.active ?? true}
-                                onChange={(e) => setEditingTicker({ ...editingTicker, active: e.target.checked })}
-                              />
-                              Active
-                            </label>
-                          </div>
-                        </div>
-                        <div className="zu-modal-foot">
-                          <button className="zu-btn" onClick={() => setEditingTicker(null)}>Cancel</button>
-                          <button
-                            className="zu-btn zu-btn-primary"
-                            disabled={savingTicker}
-                            onClick={async () => {
-                              setSavingTicker(true);
-                              try {
-                                await updateTicker(editingTicker.id, {
-                                  text: editingTicker.text,
-                                  title: editingTicker.title || null,
-                                  style: editingTicker.style,
-                                  color: editingTicker.color,
-                                  customBg: editingTicker.color === "custom" ? editingTicker.customBg : null,
-                                  linkUrl: editingTicker.linkUrl || null,
-                                  linkText: editingTicker.linkText || null,
-                                  priority: Number(editingTicker.priority) || 5,
-                                  dismissible: editingTicker.dismissible,
-                                  requireAck: editingTicker.requireAck,
-                                  sendPushNotification: editingTicker.sendPushNotification,
-                                  active: editingTicker.active,
-                                });
-                                setEditingTicker(null);
-                              } finally {
-                                setSavingTicker(false);
-                              }
-                            }}
-                          >
-                            {savingTicker ? (
-                              <>
-                                <FiRefreshCw size={13} className="zu-spinning" /> Saving…
-                              </>
-                            ) : (
-                              <>
-                                <FiSave size={13} /> Save changes
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {drawerSection === "reports" && (
-                <>
-                  <div className="zu-section-label">Semester report</div>
-                  <div className="zu-field" style={{ marginBottom: 12 }}>
-                    <label>Select semester</label>
-                    <select value={selectedSemester} onChange={(e) => setSelectedSemester(e.target.value)}>
-                      <option value="">-- Select semester --</option>
-                      {semesters.map((s) => (
-                        <option key={s.id} value={s.id}>{s.title} {s.isCurrent ? "(Current)" : ""}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="zu-report-actions">
-                    <button className="zu-btn zu-btn-primary" onClick={openReportPreview} disabled={!selectedSemester}>
-                      <FiEye size={13} /> Preview report
-                    </button>
-                    <button className="zu-btn" onClick={downloadReport} disabled={!selectedSemester}>
-                      <FiDownload size={13} /> Download PDF
-                    </button>
-                  </div>
-                  <p style={{ fontSize: 11, color: "#8792a2", marginTop: 10, lineHeight: 1.5 }}>
-                    Opens a full preview of the official semester attendance certificate.
-                  </p>
-                </>
-              )}
+                )}
               </div>
-            </div>
-
-            <div className="zu-drawer-actions">
-              <button className="zu-btn zu-btn-primary" onClick={() => changeRole(activeUser, activeUser.role === "admin" ? "member" : "admin", activeUser.specialRole, activeUser.assignedJumuiaId)} disabled={updatingUserId === activeUser.id}>
-                <FiShield size={13} /> {activeUser.role === "admin" ? "Change to member" : "Make administrator"}
-              </button>
-              <button className="zu-btn" onClick={() => setTickerModal(activeUser)}>
-                <FiSend size={13} /> Send ticker
-              </button>
-              <button className="zu-btn" onClick={() => { setActiveUser(null); setEditMode(false); setBirthdayEditMode(false); }}>Close</button>
-              <button className="zu-btn zu-btn-danger" onClick={() => confirmDelete(activeUser)}><FiTrash2 size={13} /> Delete account</button>
             </div>
           </aside>
         </div>
+        ),
+        document.body
       )}
 
-      {emailPreviewLog && (
-        <div className="zu-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setEmailPreviewLog(null); }}>
-          <div className="zu-modal" role="dialog" aria-modal="true">
-            <div className="zu-modal-head">
-              <span className="zu-modal-title">Email event details</span>
-              <button className="zu-icon-btn" onClick={() => setEmailPreviewLog(null)}><FiX size={16} /></button>
-            </div>
-            <div className="zu-modal-body">
-              <div className="zu-detail-grid">
-                <div className="zu-detail"><div className="zu-detail-label">Event type</div><div className="zu-detail-value">{emailPreviewLog.eventType}</div></div>
-                <div className="zu-detail"><div className="zu-detail-label">Date</div><div className="zu-detail-value">{formatDateTime(emailPreviewLog.createdAt)}</div></div>
-                <div className="zu-detail"><div className="zu-detail-label">Email</div><div className="zu-detail-value">{emailPreviewLog.email || "—"}</div></div>
-                <div className="zu-detail"><div className="zu-detail-label">Tag</div><div className="zu-detail-value">{emailPreviewLog.tag || "—"}</div></div>
-              </div>
-              <div className="zu-section-label">Subject</div>
-              <div className="zu-card" style={{ fontSize: 12, color: "#24364b", wordBreak: "break-word" }}>{emailPreviewLog.subject || "No subject"}</div>
-              {emailPreviewLog.messageId && (
-                <>
-                  <div className="zu-section-label">Message ID</div>
-                  <div className="zu-card zu-mono" style={{ fontSize: 11, wordBreak: "break-all" }}>{emailPreviewLog.messageId}</div>
-                </>
-              )}
-            </div>
-            <div className="zu-modal-foot">
-              <button className="zu-btn" onClick={() => setEmailPreviewLog(null)}>Close</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {executiveAssignModal && (
-        <div className="zu-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setExecutiveAssignModal(null); }}>
-          <div className="zu-modal" role="dialog" aria-modal="true">
-            <div className="zu-modal-head">
-              <span className="zu-modal-title">Appoint executive position</span>
-              <button className="zu-icon-btn" onClick={() => setExecutiveAssignModal(null)}><FiX size={16} /></button>
-            </div>
-            <div className="zu-modal-body">
-              {drawerData.executivePositions.length === 0 ? (
-                <div className="zu-empty-inline">No executive positions available</div>
-              ) : (
-                <>
-                  <div className="zu-section-label" style={{ marginTop: 0 }}>Choose a position</div>
-                  {drawerData.executivePositions.map((pos) => {
-                    const occupied = drawerData.executive.some((a) => String(a.positionId || a.position?.id) === String(pos.id));
-                    return (
-                      <div key={pos.id} className="zu-exec-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                        <div>
-                          <div className="zu-exec-title">{pos.title}</div>
-                          <div className="zu-exec-meta">{pos.category || "Executive"}{occupied ? " · Currently held" : ""}</div>
-                        </div>
-                        <button className="zu-btn zu-btn-sm zu-btn-primary" onClick={() => assignExecutivePosition(pos.id, pos.title)} disabled={saving}>
-                          <FiUserPlus size={12} /> Appoint
-                        </button>
-                      </div>
-                    );
-                  })}
-                </>
-              )}
-            </div>
-            <div className="zu-modal-foot">
-              <button className="zu-btn" onClick={() => setExecutiveAssignModal(null)}>Close</button>
+      {typeof document !== "undefined" && createPortal(
+        <>
+      {confirmAction && (
+        <div className="zu-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmAction(null); }}>
+          <div className="zu-confirm" role="dialog" aria-modal="true">
+            <h3>{confirmAction.title}</h3>
+            <p>{confirmAction.message}</p>
+            <div className="zu-confirm-actions">
+              <button className="zu-btn" onClick={() => setConfirmAction(null)}>Cancel</button>
+              <button
+                className="zu-btn zu-btn-danger"
+                onClick={() => confirmAction.type === "single" ? deleteUser(confirmAction.user) : bulkDelete()}
+                disabled={updatingUserId === "bulk"}
+              >
+                Delete
+              </button>
             </div>
           </div>
         </div>
       )}
 
       {tickerModal && (
-        <div className="zu-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setTickerModal(null); }}>
+        <div className="zu-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setTickerModal(null); }}>
           <div className="zu-modal" role="dialog" aria-modal="true">
             <div className="zu-modal-head">
-              <span className="zu-modal-title">Send ticker to {tickerModal.fullName}</span>
-              <button className="zu-icon-btn" onClick={() => setTickerModal(null)}><FiX size={16} /></button>
+              <div className="zu-modal-title">Send ticker to {tickerModal.fullName}</div>
+              <button className="zu-icon-btn" onClick={() => setTickerModal(null)} aria-label="Close"><FiX size={16} /></button>
             </div>
             <div className="zu-modal-body">
               <div className="zu-field" style={{ marginBottom: 10 }}>
-                <label>Message *</label>
-                <textarea
-                  value={tickerForm.text}
-                  onChange={(e) => setTickerForm({ ...tickerForm, text: e.target.value })}
-                  placeholder="e.g. Please update your profile photo"
-                  style={{ minHeight: 70 }}
-                />
+                <label>Message text *</label>
+                <textarea value={tickerForm.text} onChange={(e) => setTickerForm({ ...tickerForm, text: e.target.value })} placeholder="e.g. Your account will be deleted in 7 days" style={{ minHeight: 70 }} />
               </div>
               <div className="zu-form-row">
-                <div className="zu-field">
-                  <label>Title (push notification)</label>
-                  <input
-                    value={tickerForm.title}
-                    onChange={(e) => setTickerForm({ ...tickerForm, title: e.target.value })}
-                    placeholder="Optional"
-                  />
-                </div>
-                <div className="zu-field">
-                  <label>Style</label>
+                <div className="zu-field"><label>Title (for push)</label><input value={tickerForm.title} onChange={(e) => setTickerForm({ ...tickerForm, title: e.target.value })} placeholder="Optional" /></div>
+                <div className="zu-field"><label>Style</label>
                   <select value={tickerForm.style} onChange={(e) => setTickerForm({ ...tickerForm, style: e.target.value })}>
-                    <option value="rotate">Rotate</option>
+                    <option value="rotate">Rotate (recommended)</option>
                     <option value="scroll">Scroll</option>
-                    <option value="static">Static</option>
+                    <option value="static">Static (fixed bar)</option>
                   </select>
-                </div>
-              </div>
-              <div className="zu-form-row">
-                <div className="zu-field">
-                  <label>Color</label>
-                  <select value={tickerForm.color} onChange={(e) => setTickerForm({ ...tickerForm, color: e.target.value })}>
-                    <option value="purple">Purple</option>
-                    <option value="red">Red</option>
-                    <option value="amber">Amber</option>
-                    <option value="green">Green</option>
-                    <option value="blue">Blue</option>
-                    <option value="slate">Slate</option>
-                    <option value="custom">Custom</option>
-                  </select>
-                </div>
-                {tickerForm.color === "custom" && (
-                  <div className="zu-field">
-                    <label>Custom color</label>
-                    <input
-                      type="color"
-                      value={tickerForm.customBg}
-                      onChange={(e) => setTickerForm({ ...tickerForm, customBg: e.target.value })}
-                      style={{ padding: 2, height: 36 }}
-                    />
-                  </div>
-                )}
-                <div className="zu-field">
-                  <label>Priority (1-10)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10}
-                    value={tickerForm.priority}
-                    onChange={(e) => setTickerForm({ ...tickerForm, priority: Number(e.target.value) })}
-                  />
-                </div>
-              </div>
-              <div className="zu-form-row">
-                <div className="zu-field">
-                  <label>Link URL (optional)</label>
-                  <input value={tickerForm.linkUrl} onChange={(e) => setTickerForm({ ...tickerForm, linkUrl: e.target.value })} placeholder="/profile" />
-                </div>
-                <div className="zu-field">
-                  <label>Link text</label>
-                  <input value={tickerForm.linkText} onChange={(e) => setTickerForm({ ...tickerForm, linkText: e.target.value })} placeholder="Update now" />
                 </div>
               </div>
               <div className="zu-field" style={{ marginBottom: 10 }}>
-                <label>End at (optional)</label>
-                <input type="datetime-local" value={tickerForm.endAt} onChange={(e) => setTickerForm({ ...tickerForm, endAt: e.target.value })} />
+                <label>Color</label>
+                <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap", padding: 14, background: "#fafafa", border: "1px solid #f0f0f0", borderRadius: 12 }}>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    {[{ key: "purple", bg: "#7c3aed" }, { key: "red", bg: "#dc2626" }, { key: "amber", bg: "#f59e0b" }, { key: "green", bg: "#16a34a" }, { key: "blue", bg: "#2563eb" }, { key: "slate", bg: "#1e293b" }].map((c) => (
+                      <button key={c.key} type="button" onClick={() => setTickerForm({ ...tickerForm, color: c.key })}
+                        style={{ width: 34, height: 34, borderRadius: "50%", border: tickerForm.color === c.key ? "3px solid #0f0f0f" : "3px solid transparent", background: c.bg, cursor: "pointer", padding: 0, boxShadow: "0 0 0 1px rgba(0,0,0,.06)", transform: tickerForm.color === c.key ? "scale(1.05)" : "scale(1)" }}
+                        title={c.key} />
+                    ))}
+                  </div>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 10, padding: "6px 14px 6px 6px", background: "#fff", border: "1px solid #e5e5e5", borderRadius: 999, cursor: "pointer", position: "relative" }}>
+                    <input type="color" value={tickerForm.color === "custom" ? tickerForm.customBg : "#7c3aed"}
+                      onChange={(e) => setTickerForm({ ...tickerForm, color: "custom", customBg: e.target.value })}
+                      style={{ position: "absolute", opacity: 0, width: "100%", height: "100%", left: 0, top: 0, cursor: "pointer" }} />
+                    <span style={{ width: 26, height: 26, borderRadius: "50%", background: tickerForm.color === "custom" ? tickerForm.customBg : "#7c3aed", boxShadow: tickerForm.color === "custom" ? "0 0 0 2px #0f0f0f, 0 0 0 4px #fff inset" : "0 0 0 1px rgba(0,0,0,.08)" }} />
+                    <span style={{ fontSize: 12, fontWeight: 600, color: "#525252", fontFamily: "monospace" }}>
+                      {tickerForm.color === "custom" ? tickerForm.customBg.toUpperCase() : "Any color"}
+                    </span>
+                  </label>
+                </div>
               </div>
-              <div style={{ display: "flex", gap: 14, flexWrap: "wrap", paddingTop: 4 }}>
+              <div className="zu-form-row">
+                <div className="zu-field"><label>Link URL (optional)</label><input value={tickerForm.linkUrl} onChange={(e) => setTickerForm({ ...tickerForm, linkUrl: e.target.value })} placeholder="/some-page or https://..." /></div>
+                <div className="zu-field"><label>Link text</label><input value={tickerForm.linkText} onChange={(e) => setTickerForm({ ...tickerForm, linkText: e.target.value })} placeholder="Give now" /></div>
+              </div>
+              <div className="zu-form-row">
+                <div className="zu-field"><label>Start at</label><input type="datetime-local" value={tickerForm.startAt} onChange={(e) => setTickerForm({ ...tickerForm, startAt: e.target.value })} /></div>
+                <div className="zu-field"><label>End at (optional)</label><input type="datetime-local" value={tickerForm.endAt} onChange={(e) => setTickerForm({ ...tickerForm, endAt: e.target.value })} /></div>
+              </div>
+              <div className="zu-form-row">
+                <div className="zu-field"><label>Priority (1-10)</label><input type="number" min="1" max="10" value={tickerForm.priority} onChange={(e) => setTickerForm({ ...tickerForm, priority: Number(e.target.value) })} /></div>
+              </div>
+              <div style={{ display: "flex", gap: 14, flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid #f5f5f5", marginTop: 8 }}>
                 <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
-                  <input type="checkbox" checked={tickerForm.dismissible} onChange={(e) => setTickerForm({ ...tickerForm, dismissible: e.target.checked })} />
-                  Dismissible
+                  <input type="checkbox" checked={tickerForm.dismissible} onChange={(e) => setTickerForm({ ...tickerForm, dismissible: e.target.checked })} /> Dismissible
                 </label>
                 <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
-                  <input type="checkbox" checked={tickerForm.requireAck} onChange={(e) => setTickerForm({ ...tickerForm, requireAck: e.target.checked })} />
-                  Require acknowledgement
+                  <input type="checkbox" checked={tickerForm.requireAck} onChange={(e) => setTickerForm({ ...tickerForm, requireAck: e.target.checked })} /> Require &quot;I understand&quot;
                 </label>
                 <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
-                  <input type="checkbox" checked={tickerForm.sendPushNotification} onChange={(e) => setTickerForm({ ...tickerForm, sendPushNotification: e.target.checked })} />
-                  Push notification
+                  <input type="checkbox" checked={tickerForm.sendPushNotification} onChange={(e) => setTickerForm({ ...tickerForm, sendPushNotification: e.target.checked })} /> Push notification
                 </label>
                 <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
-                  <input type="checkbox" checked={tickerForm.active} onChange={(e) => setTickerForm({ ...tickerForm, active: e.target.checked })} />
-                  Active
+                  <input type="checkbox" checked={tickerForm.active} onChange={(e) => setTickerForm({ ...tickerForm, active: e.target.checked })} /> Active
                 </label>
               </div>
-
-              <div className="zu-section-label">Live preview</div>
-              <div
-                style={{
-                  background: tickerForm.color === "custom" ? tickerForm.customBg
-                    : ({ purple: "#7c3aed", red: "#dc2626", amber: "#f59e0b", green: "#16a34a", blue: "#2563eb", slate: "#1e293b" }[tickerForm.color] || "#7c3aed"),
-                  color: "#fff", padding: "10px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 600,
-                }}
-              >
-                {tickerForm.text || "Ticker message will appear here"}
-                {tickerForm.linkUrl && tickerForm.linkText && (
-                  <span style={{ textDecoration: "underline", marginLeft: 8 }}>{tickerForm.linkText}</span>
-                )}
+              <div className="zu-section-label" style={{ marginTop: 12 }}>Live preview</div>
+              <div style={{ background: tickerForm.color === "custom" ? tickerForm.customBg : ({ purple: "#7c3aed", red: "#dc2626", amber: "#f59e0b", green: "#16a34a", blue: "#2563eb", slate: "#1e293b" }[tickerForm.color] || "#7c3aed"), color: "#fff", padding: "12px 18px", borderRadius: 10, fontSize: 13.5, fontWeight: 600, lineHeight: 1.5, display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ flex: 1 }}>
+                  {tickerForm.text || "Your ticker message will appear here"}
+                  {tickerForm.linkUrl && tickerForm.linkText && (<span style={{ textDecoration: "underline", marginLeft: 8 }}>{tickerForm.linkText}</span>)}
+                </span>
+                {tickerForm.requireAck && (<span style={{ border: "1px solid #fff", borderRadius: 999, padding: "4px 12px", fontSize: 11.5, fontWeight: 700, whiteSpace: "nowrap" }}>I understand</span>)}
               </div>
             </div>
             <div className="zu-modal-foot">
-              <button className="zu-btn" onClick={() => setTickerModal(null)}>Cancel</button>
-              <button className="zu-btn zu-btn-primary" onClick={sendTickerToUser} disabled={tickerSaving}>
-                <FiSend size={13} /> {tickerSaving ? "Sending…" : "Send ticker"}
+              <button className="zu-btn" onClick={() => setTickerModal(null)} disabled={tickerSaving}>Cancel</button>
+              <button  className="zu-btn" onClick={sendTickerToUser} disabled={tickerSaving}>
+                {tickerSaving ? "Sending…" : <><FiSend size={13} /> Send ticker</>}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {reportPreviewUser && (
-        <div className="zu-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) closeReportPreview(); }}>
+      {executiveAssignModal && (
+        <div className="zu-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setExecutiveAssignModal(null); }}>
+          <div className="zu-modal" role="dialog" aria-modal="true">
+            <div className="zu-modal-head">
+              <div className="zu-modal-title">Assign executive position</div>
+              <button className="zu-icon-btn" onClick={() => setExecutiveAssignModal(null)} aria-label="Close"><FiX size={16} /></button>
+            </div>
+            <div className="zu-modal-body">
+              {drawerData.executivePositions.length > 0 ? drawerData.executivePositions.map((pos) => (
+                <button
+                  key={pos.id}
+                  className="zu-btn"
+                  style={{ width: "100%", justifyContent: "space-between", marginBottom: 6 }}
+                  onClick={() => assignExecutivePosition(pos.id, pos.title)}
+                  disabled={saving}
+                >
+                  {pos.title}
+                </button>
+              )) : <div className="zu-empty-inline">No positions available</div>}
+            </div>
+          </div>
+        </div>
+      )}
+
+           {reportPreviewUser && (
+        <div className="zu-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeReportPreview(); }}>
           <div className="zu-pdf-modal" role="dialog" aria-modal="true">
             <div className="zu-pdf-head">
               <div>
@@ -2405,10 +2499,20 @@ export default function UsersPage() {
                 <div style={{ fontSize: 11, color: "#8792a2" }}>{semesters.find((s) => s.id === selectedSemester)?.title || "Semester"} Report</div>
               </div>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <button className="zu-btn zu-btn-primary zu-btn-sm" onClick={() => { closeReportPreview(); }}>
-                  <FiDownload size={12} /> Download
+                <button className="zu-btn" onClick={() => downloadReport(reportPreviewUser)}
+                  disabled={downloadingReportId === reportPreviewUser?.id}
+                >
+                  {downloadingReportId === reportPreviewUser?.id ? (
+                    <>
+                      <FiRefreshCw size={12} className="zu-spinning" /> Downloading…
+                    </>
+                  ) : (
+                    <>
+                      <FiDownload size={12} /> Download
+                    </>
+                  )}
                 </button>
-                <button className="zu-icon-btn" onClick={closeReportPreview}><FiX size={16} /></button>
+                <button className="zu-icon-btn" onClick={closeReportPreview} aria-label="Close preview"><FiX size={16} /></button>
               </div>
             </div>
             <div className="zu-pdf-body">
@@ -2422,12 +2526,12 @@ export default function UsersPage() {
                   file={reportPreviewUrl}
                   onLoadSuccess={({ numPages }) => setReportNumPages(numPages)}
                   loading={<div className="zu-pdf-loading"><FiRefreshCw size={28} className="zu-spinning" /><p>Loading PDF…</p></div>}
-                  error={<div className="zu-pdf-loading"><p>Could not load PDF.</p></div>}
+                  error={<div className="zu-pdf-loading"><p>Could not load PDF. Please try again.</p></div>}
                 >
-                  {Array.from(new Array(reportNumPages || 1), (el, index) => (
+                  {Array.from({ length: reportNumPages || 1 }, (_, i) => (
                     <Page
-                      key={`page_${index + 1}`}
-                      pageNumber={index + 1}
+                      key={i + 1}
+                      pageNumber={i + 1}
                       width={Math.min(window.innerWidth - 80, 800)}
                       renderTextLayer={false}
                       renderAnnotationLayer={false}
@@ -2442,19 +2546,76 @@ export default function UsersPage() {
         </div>
       )}
 
-      {confirmAction && (
-        <div className="zu-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmAction(null); }}>
-          <div className="zu-confirm" role="alertdialog" aria-modal="true" aria-labelledby="zu-confirm-title">
-            <h3 id="zu-confirm-title">{confirmAction.title}</h3>
-            <p>{confirmAction.message}</p>
-            <div className="zu-confirm-actions">
-              <button className="zu-btn" onClick={() => setConfirmAction(null)}>Cancel</button>
-              <button className="zu-btn zu-btn-danger" onClick={() => confirmAction.type === "bulk" ? bulkDelete() : deleteUser(confirmAction.user)} disabled={Boolean(updatingUserId)}>
-                <FiTrash2 size={13} /> Confirm delete
-              </button>
+      {sharingUser && (
+        <div className="zu-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setSharingUser(null); }}>
+          <div className="zu-modal" role="dialog" aria-modal="true">
+            <div className="zu-modal-head">
+              <div className="zu-modal-title">Share report — {sharingUser.fullName}</div>
+              <button className="zu-icon-btn" onClick={() => setSharingUser(null)} aria-label="Close"><FiX size={16} /></button>
+            </div>
+            <div className="zu-modal-body">
+              {shareLoading ? (
+                <div className="zu-empty-inline">Generating message...</div>
+              ) : (
+                <>
+                  <div className="zu-section-label" style={{ marginTop: 0 }}>Message preview</div>
+                  <textarea
+                    value={shareCaption}
+                    onChange={(e) => setShareCaption(e.target.value)}
+                    rows={10}
+                    style={{
+                      width: "100%",
+                      padding: 12,
+                      border: "1px solid #cbd5e1",
+                      borderRadius: 8,
+                      fontSize: 12,
+                      lineHeight: 1.6,
+                      fontFamily: "inherit",
+                      resize: "vertical",
+                      background: "#f8fafc",
+                      color: "#0f172a",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                  <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                    <button
+                      className="zu-btn zu-btn-primary"
+                      style={{ flex: 1, background: "#25D366", borderColor: "#25D366" }}
+                      onClick={() => executeShare("whatsapp")}
+                    >
+                      <FiSend size={13} /> WhatsApp
+                    </button>
+                    <button className="zu-btn" style={{ flex: 1 }} onClick={() => executeShare("copy")}>
+                      <FiCopy size={13} /> Copy text
+                    </button>
+                  </div>
+                  <p style={{ fontSize: 11, color: "#94a3b8", marginTop: 12, lineHeight: 1.5, textAlign: "center" }}>
+                    WhatsApp opens with the message pre-filled. Attach the downloaded PDF manually.
+                  </p>
+                </>
+              )}
             </div>
           </div>
         </div>
+      )}
+
+      {emailPreviewLog && (
+        <div className="zu-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setEmailPreviewLog(null); }}>
+          <div className="zu-modal" role="dialog" aria-modal="true">
+            <div className="zu-modal-head">
+              <div className="zu-modal-title">{emailPreviewLog.subject || "Email"}</div>
+              <button className="zu-icon-btn" onClick={() => setEmailPreviewLog(null)} aria-label="Close"><FiX size={16} /></button>
+            </div>
+            <div className="zu-modal-body">
+              <div style={{ fontSize: 11, color: "#8792a2", marginBottom: 10 }}>{formatDateTime(emailPreviewLog.sentAt || emailPreviewLog.createdAt)}</div>
+              <div style={{ fontSize: 12, color: "#344054", whiteSpace: "pre-wrap" }}>{emailPreviewLog.body || emailPreviewLog.html || "No content"}</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+        </>,
+        document.body
       )}
     </main>
   );
