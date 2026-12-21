@@ -302,7 +302,7 @@ const PAGE_CSS = `
     .zu-drawer-tabs,.zu-drawer-tabs.collapsed{width:100%;height:auto;flex-direction:row;flex-wrap:nowrap;gap:4px;padding:8px 12px;border-right:0;border-bottom:1px solid var(--zu-line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
     .zu-drawer-tabs::-webkit-scrollbar{display:none}
     .zu-drawer-tabs-toggle{display:none}
-    .zu-drawer-tab{width:auto;flex:0 0 auto;min-height:38px;padding:8px 14px;border-radius:99px;background:#f5f7fa;font-size:12px}
+    .zu-drawer-tab{width:auto;flex:0 0 auto;min-height:38px;padding:8px 14px;border-radius:9px;background:#f5f7fa;font-size:12px}
     .zu-drawer-tab:hover{background:#eef1f5}
     .zu-drawer-tab.active{background:#123665;color:#fff}
     .zu-drawer-tab.active::before{display:none}
