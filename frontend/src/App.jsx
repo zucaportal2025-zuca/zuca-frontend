@@ -422,34 +422,46 @@ function AppContent() {
   const [pushEnabled, setPushEnabled] = useState(false);
 
   useEffect(() => {
-    if ("serviceWorker" in navigator) {
-      let refreshing = false;
+    if (!("serviceWorker" in navigator)) return;
 
-      navigator.serviceWorker.addEventListener("controllerchange", () => {
-        if (!refreshing) {
-          refreshing = true;
-          window.dispatchEvent(new Event("zuca-update-available"));
-          setTimeout(() => window.location.reload(), 3000);
-        }
-      });
+    let refreshing = false;
 
-      navigator.serviceWorker.ready.then((registration) => {
-        if (registration.waiting) {
-          registration.waiting.postMessage({ type: "SKIP_WAITING" });
-        }
+    const isAuthRoute = () =>
+      ["/login", "/register", "/forgot-password", "/reset-password"].some((p) =>
+        window.location.pathname.startsWith(p)
+      );
 
-        registration.addEventListener("updatefound", () => {
-          const newWorker = registration.installing;
-          if (!newWorker) return;
-          
-          newWorker.addEventListener("statechange", () => {
-            if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-              newWorker.postMessage({ type: "SKIP_WAITING" });
-            }
-          });
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (refreshing) return;
+      refreshing = true;
+
+      // Never interrupt auth/signup flows
+      if (isAuthRoute()) return;
+
+      window.location.reload();
+    });
+
+    navigator.serviceWorker.ready.then((registration) => {
+      // A worker is already waiting — notify only, don't activate
+      if (registration.waiting) {
+        window.dispatchEvent(new Event("zuca-update-available"));
+      }
+
+      registration.addEventListener("updatefound", () => {
+        const newWorker = registration.installing;
+        if (!newWorker) return;
+
+        newWorker.addEventListener("statechange", () => {
+          if (
+            newWorker.state === "installed" &&
+            navigator.serviceWorker.controller
+          ) {
+            // New version ready — notify only, don't activate
+            window.dispatchEvent(new Event("zuca-update-available"));
+          }
         });
       });
-    }
+    });
   }, []);
 
   /* Listen for User AI open events (unchanged) */
