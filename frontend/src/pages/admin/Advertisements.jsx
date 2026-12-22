@@ -270,6 +270,44 @@ function Skeleton() {
 }
 
 /* =========================================================
+   DRAFT HELPERS
+   ========================================================= */
+const DRAFT_KEY = "ads_editor_draft";
+
+const readDraft = () => {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeDraft = (data) => {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
+  } catch {}
+};
+
+const clearDraft = () => {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {}
+};
+
+const snapshotForm = (form, descMode) => ({
+  title: form.title,
+  description: form.description,
+  buttonText: form.buttonText,
+  link: form.link,
+  startDate: form.startDate,
+  endDate: form.endDate,
+  active: form.active,
+  descMode,
+  savedAt: Date.now(),
+});
+
+/* =========================================================
    MAIN COMPONENT
    ========================================================= */
 const Advertisements = () => {
@@ -302,7 +340,11 @@ const Advertisements = () => {
     active: true,
     image: null,
   });
-const [descMode, setDescMode] = useState("text"); // "text" | "html"
+  const [descMode, setDescMode] = useState("text"); // "text" | "html"
+  const [dirty, setDirty] = useState(false);
+  const [initialSnapshot, setInitialSnapshot] = useState(null);
+  const draftRestoredRef = useRef(false);
+  const dirtyRef = useRef(false);
   const successTimer = useRef(null);
   const errorTimer = useRef(null);
   const searchDebounce = useRef(null);
@@ -370,6 +412,59 @@ const [descMode, setDescMode] = useState("text"); // "text" | "html"
     return () => clearTimeout(searchDebounce.current);
   }, [searchInput]);
 
+    /* ---------------- DRAFT AUTOSAVE ---------------- */
+  useEffect(() => {
+    if (!showModal || !dirty) return;
+    writeDraft({
+      form,
+      descMode,
+      editingId: editingAd?.id || null,
+      savedAt: Date.now(),
+    });
+  }, [form, descMode, dirty, showModal, editingAd]);
+
+  /* ---------------- RESTORE DRAFT ON MOUNT ---------------- */
+  useEffect(() => {
+    if (draftRestoredRef.current) return;
+    draftRestoredRef.current = true;
+    const draft = readDraft();
+    if (!draft?.form) return;
+    const age = Date.now() - (draft.savedAt || 0);
+    // ignore drafts older than 24h
+    if (age > 24 * 60 * 60 * 1000) {
+      clearDraft();
+      return;
+    }
+    const restore = window.confirm(
+      "You have an unsaved advertisement draft from a previous session. Restore it?"
+    );
+    if (restore) {
+      setForm({ ...draft.form, image: null });
+      setDescMode(draft.descMode || "text");
+      setInitialSnapshot(snapshotForm(draft.form, draft.descMode || "text"));
+      setDirty(true);
+      setEditingAd(draft.editingId ? { id: draft.editingId } : null);
+      setShowModal(true);
+    } else {
+      clearDraft();
+    }
+  }, []);
+
+    /* ---------------- BEFOREUNLOAD GUARD ---------------- */
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
+
+  useEffect(() => {
+    const handler = (e) => {
+      if (!dirtyRef.current || !showModal) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [showModal]);
+
   /* ---------------- DERIVED ---------------- */
   const filteredAds = useMemo(() => {
     let list = [...advertisements];
@@ -409,23 +504,26 @@ const [descMode, setDescMode] = useState("text"); // "text" | "html"
     const { name, value, type, checked, files } = e.target;
     if (type === "file") {
       setForm((prev) => ({ ...prev, image: files?.[0] || null }));
+      setDirty(true);
       return;
     }
     setForm((prev) => ({
       ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
+    setDirty(true);
   };
 
   const handlePageSelect = (e) => {
     const value = e.target.value;
     if (!value) return;
     setForm((prev) => ({ ...prev, link: value }));
+    setDirty(true);
   };
 
  const openCreateModal = () => {
   setEditingAd(null);
-  setForm({
+  const empty = {
     title: "",
     description: "",
     buttonText: "",
@@ -434,15 +532,18 @@ const [descMode, setDescMode] = useState("text"); // "text" | "html"
     endDate: "",
     active: true,
     image: null,
-  });
+  };
+  setForm(empty);
   setDescMode("text");
+  setInitialSnapshot(snapshotForm(empty, "text"));
+  setDirty(false);
   setError("");
   setShowModal(true);
 };
   const openEditModal = (ad) => {
   setEditingAd(ad);
   setOpenRowMenu(null);
-  setForm({
+  const data = {
     title: ad.title || "",
     description: ad.description || "",
     buttonText: ad.buttonText || "",
@@ -451,11 +552,30 @@ const [descMode, setDescMode] = useState("text"); // "text" | "html"
     endDate: ad.endDate ? formatDateTimeLocal(ad.endDate) : "",
     active: ad.active,
     image: null,
-  });
-  setDescMode(isHtmlContent(ad.description) ? "html" : "text");
+  };
+  const mode = isHtmlContent(ad.description) ? "html" : "text";
+  setForm(data);
+  setDescMode(mode);
+  setInitialSnapshot(snapshotForm(data, mode));
+  setDirty(false);
   setError("");
   setShowModal(true);
 };
+
+  /* ---------------- SAFE CLOSE ---------------- */
+  const safeClose = useCallback(() => {
+    if (saving) return;
+    if (dirty) {
+      const ok = window.confirm(
+        "You have unsaved changes. Discard them and close?"
+      );
+      if (!ok) return;
+    }
+    clearDraft();
+    setDirty(false);
+    setShowModal(false);
+    setEditingAd(null);
+  }, [saving, dirty]);
   /* ---------------- SAVE ---------------- */
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -950,14 +1070,20 @@ const [descMode, setDescMode] = useState("text"); // "text" | "html"
                     <button
                       type="button"
                       className={descMode === "text" ? "active" : ""}
-                      onClick={() => setDescMode("text")}
+                      onClick={() => {
+                        setDescMode("text");
+                        setDirty(true);
+                      }}
                     >
                       Plain text
                     </button>
                     <button
                       type="button"
                       className={descMode === "html" ? "active" : ""}
-                      onClick={() => setDescMode("html")}
+                      onClick={() => {
+                        setDescMode("html");
+                        setDirty(true);
+                      }}
                     >
                       HTML
                     </button>
