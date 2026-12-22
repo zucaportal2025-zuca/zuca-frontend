@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
-import { FiX } from "react-icons/fi";
+import { FiX, FiExternalLink } from "react-icons/fi";
+import { motion, AnimatePresence } from "framer-motion";
 import BASE_URL from "../api";
 
 const PRESET_COLORS = {
@@ -9,32 +10,34 @@ const PRESET_COLORS = {
   amber: "#f59e0b",
   green: "#16a34a",
   blue: "#2563eb",
-  slate: "#1e293b"
+  slate: "#1e293b",
 };
 
-const SCROLL_SPEED_PX_PER_SEC = 60;
-const ROTATE_INTERVAL_MS = 5000;
+const ROTATE_INTERVAL_MS = 7000;
 const REFETCH_MS = 60000;
+const SCROLL_SPEED_PX_PER_SEC = 45;
 const LS_KEY = "zuca_ticker_dismissed";
 
 function getReadableTextColor(hex) {
   if (!hex) return "#ffffff";
   const clean = String(hex).replace("#", "");
-  if (clean.length !== 6) return "#ffffff";
-  const r = parseInt(clean.substring(0, 2), 16);
-  const g = parseInt(clean.substring(2, 4), 16);
-  const b = parseInt(clean.substring(4, 6), 16);
-  if ([r, g, b].some((v) => isNaN(v))) return "#ffffff";
-  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
-  return yiq >= 150 ? "#1f2937" : "#ffffff";
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return "#ffffff";
+
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 >= 150
+    ? "#172033"
+    : "#ffffff";
 }
 
 function resolveColors(ticker) {
   if (ticker.color === "custom") {
-    const bg = ticker.customBg || "#7c3aed";
+    const bg = ticker.customBg || "#1e293b";
     return { bg, text: ticker.customText || getReadableTextColor(bg) };
   }
-  const bg = PRESET_COLORS[ticker.color] || PRESET_COLORS.purple;
+
+  const bg = PRESET_COLORS[ticker.color] || PRESET_COLORS.slate;
   return { bg, text: ticker.customText || getReadableTextColor(bg) };
 }
 
@@ -43,9 +46,10 @@ function isPersonalOrAckRequired(ticker) {
 }
 
 function loadLocalDismissed() {
+  if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(LS_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = JSON.parse(window.localStorage.getItem(LS_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -53,323 +57,295 @@ function loadLocalDismissed() {
 
 function saveLocalDismissed(ids) {
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify(ids));
-  } catch (err) {
-    /* ignore */
+    window.localStorage.setItem(LS_KEY, JSON.stringify(ids));
+  } catch {
+    // Storage may be unavailable.
   }
 }
 
-function ClickHereLink({ url, color }) {
+function getLinkText(ticker) {
+  return ticker.linkText || ticker.linkLabel || ticker.buttonText || "View details";
+}
+
+function getScrollDuration(text) {
+  const estimatedWidth = Math.max(String(text || "").length * 7, 180);
+  return Math.max(8, estimatedWidth / SCROLL_SPEED_PX_PER_SEC);
+}
+
+function TickerAction({ ticker, color, onAcknowledge }) {
+  if (ticker.requireAck) {
+    return (
+      <button
+        type="button"
+        className="zuca-ticker-action"
+        style={{ color }}
+        onClick={() => onAcknowledge(ticker.id)}
+      >
+        I understand
+      </button>
+    );
+  }
+
+  if (!ticker.linkUrl) return null;
+
+  const external = /^https?:\/\//i.test(ticker.linkUrl);
+
   return (
     <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="tk-link-cta"
+      href={ticker.linkUrl}
+      className="zuca-ticker-action"
       style={{ color }}
+      target={external ? "_blank" : undefined}
+      rel={external ? "noopener noreferrer" : undefined}
     >
-      Click here
+      <span>{getLinkText(ticker)}</span>
+      {external && <FiExternalLink size={12} aria-hidden="true" />}
     </a>
-  );
-}
-
-function AckButton({ onClick, color }) {
-  return (
-    <button
-      type="button"
-      className="tk-link-cta"
-      style={{ color }}
-      onClick={onClick}
-    >
-      I understand
-    </button>
-  );
-}
-
-function ScrollBar({ ticker, onDismiss, onAcknowledge }) {
-  const colors = resolveColors(ticker);
-  const duration = Math.max(
-    15,
-    (ticker.text.length * 12) / SCROLL_SPEED_PX_PER_SEC
-  );
-
-  return (
-    <div
-      className="tk-scroll-row"
-      style={{ background: colors.bg, color: colors.text }}
-    >
-      <div className="tk-scroll-viewport">
-        <div
-          className="tk-scroll-content"
-          style={{ animationDuration: `${duration}s` }}
-        >
-          <span className="tk-scroll-text">{ticker.text}</span>
-        </div>
-      </div>
-
-      {ticker.linkUrl && (
-        <ClickHereLink url={ticker.linkUrl} color={colors.text} />
-      )}
-
-      {ticker.requireAck ? (
-        <AckButton
-          color={colors.text}
-          onClick={() => onAcknowledge(ticker.id)}
-        />
-      ) : ticker.dismissible ? (
-        <button
-          type="button"
-          className="tk-close-btn"
-          style={{ color: colors.text }}
-          aria-label="Dismiss"
-          onClick={() => onDismiss(ticker.id)}
-        >
-          <FiX size={14} />
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
-function RotateBar({ tickers, onDismiss, onAcknowledge }) {
-  const [index, setIndex] = useState(0);
-
-  useEffect(() => {
-    setIndex(0);
-  }, [tickers.length]);
-
-  useEffect(() => {
-    if (tickers.length < 2) return;
-    const id = setInterval(
-      () => setIndex((i) => (i + 1) % tickers.length),
-      ROTATE_INTERVAL_MS
-    );
-    return () => clearInterval(id);
-  }, [tickers.length]);
-
-  if (tickers.length === 0) return null;
-
-  const current = tickers[index];
-  const colors = resolveColors(current);
-
-  return (
-    <div
-      className="tk-rotate-bar"
-      style={{ background: colors.bg, color: colors.text }}
-    >
-      <div key={index} className="tk-rotate-body">
-        <span className="tk-rotate-text">{current.text}</span>
-
-        {current.linkUrl && (
-          <ClickHereLink url={current.linkUrl} color={colors.text} />
-        )}
-
-        {current.requireAck ? (
-          <AckButton
-            color={colors.text}
-            onClick={() => onAcknowledge(current.id)}
-          />
-        ) : current.dismissible ? (
-          <button
-            type="button"
-            className="tk-close-btn"
-            style={{ color: colors.text }}
-            aria-label="Dismiss"
-            onClick={() => onDismiss(current.id)}
-          >
-            <FiX size={14} />
-          </button>
-        ) : null}
-      </div>
-
-      {tickers.length > 1 && (
-        <div className="tk-dots">
-          {tickers.map((_, i) => (
-            <span
-              key={i}
-              className="tk-dot"
-              style={{
-                background: colors.text,
-                opacity: i === index ? 1 : 0.35
-              }}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function StaticBar({ ticker, onDismiss, onAcknowledge }) {
-  const colors = resolveColors(ticker);
-
-  return (
-    <div
-      className="tk-static-bar"
-      style={{ background: colors.bg, color: colors.text }}
-    >
-      <span className="tk-static-text">{ticker.text}</span>
-
-      {ticker.linkUrl && (
-        <ClickHereLink url={ticker.linkUrl} color={colors.text} />
-      )}
-
-      {ticker.requireAck ? (
-        <AckButton
-          color={colors.text}
-          onClick={() => onAcknowledge(ticker.id)}
-        />
-      ) : ticker.dismissible ? (
-        <button
-          type="button"
-          className="tk-close-btn"
-          style={{ color: colors.text }}
-          aria-label="Dismiss"
-          onClick={() => onDismiss(ticker.id)}
-        >
-          <FiX size={14} />
-        </button>
-      ) : null}
-    </div>
   );
 }
 
 export default function SmartTicker() {
   const [tickers, setTickers] = useState([]);
   const [localDismissed, setLocalDismissed] = useState(loadLocalDismissed);
+  const [activeIndex, setActiveIndex] = useState(0);
   const tickerRef = useRef([]);
+  const fetching = useRef(false);
+  const rotateTimerRef = useRef(null);
+
+  const token =
+    typeof window !== "undefined"
+      ? window.localStorage.getItem("token")
+      : null;
 
   tickerRef.current = tickers;
 
-  const token =
-    typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  const fetchTickers = useCallback(async () => {
+    if (!token || fetching.current) return;
+    fetching.current = true;
 
-  const fetchTickers = async () => {
-    if (!token) return;
     try {
       const { data } = await axios.get(`${BASE_URL}/api/ticker/active`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
       });
       setTickers(Array.isArray(data) ? data : []);
-    } catch (err) {
-      /* silent */
+    } catch {
+      // Keep the last successful result visible.
+    } finally {
+      fetching.current = false;
     }
-  };
-
-  useEffect(() => {
-    fetchTickers();
-    const id = setInterval(fetchTickers, REFETCH_MS);
-    return () => clearInterval(id);
   }, [token]);
 
   useEffect(() => {
-    if (!token) return;
+    fetchTickers();
+    const id = window.setInterval(fetchTickers, REFETCH_MS);
+    return () => window.clearInterval(id);
+  }, [fetchTickers]);
+
+  useEffect(() => {
+    if (!token) return undefined;
 
     let cancelled = false;
-    let retryTimer = null;
-    let attachedSocket = null;
-    let attachedHandler = null;
+    let retryTimer;
+    let socket;
+    let handler;
 
     const attach = () => {
       if (cancelled) return;
+      const currentSocket = window.__zucaSocket;
 
-      const socket = window.__zucaSocket;
-      if (!socket) {
-        retryTimer = setTimeout(attach, 300);
+      if (!currentSocket) {
+        retryTimer = window.setTimeout(attach, 300);
         return;
       }
 
-      attachedSocket = socket;
-      attachedHandler = () => fetchTickers();
-
-      socket.on("ticker_updated", attachedHandler);
-      socket.on("ticker_acknowledged", attachedHandler);
+      socket = currentSocket;
+      handler = () => fetchTickers();
+      socket.on("ticker_updated", handler);
+      socket.on("ticker_acknowledged", handler);
     };
 
     attach();
 
     return () => {
       cancelled = true;
-      if (retryTimer) clearTimeout(retryTimer);
-      if (attachedSocket && attachedHandler) {
-        attachedSocket.off("ticker_updated", attachedHandler);
-        attachedSocket.off("ticker_acknowledged", attachedHandler);
+      if (retryTimer) window.clearTimeout(retryTimer);
+      if (socket && handler) {
+        socket.off("ticker_updated", handler);
+        socket.off("ticker_acknowledged", handler);
       }
     };
-  }, [token]);
+  }, [token, fetchTickers]);
 
-  const dismissLocal = (id) => {
-    const next = Array.from(new Set([...localDismissed, id]));
-    setLocalDismissed(next);
-    saveLocalDismissed(next);
-  };
-
-  const dismissServer = async (id, acknowledged) => {
-    const snapshot = tickers;
-    setTickers((prev) => prev.filter((t) => t.id !== id));
-    try {
-      await axios.post(
-        `${BASE_URL}/api/ticker/${id}/dismiss`,
-        { acknowledged: !!acknowledged },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-    } catch (err) {
-      setTickers(snapshot);
-    }
-  };
-
-  const handleDismiss = (id) => {
-    const t = tickerRef.current.find((x) => x.id === id);
-    if (!t) return;
-    if (isPersonalOrAckRequired(t)) {
-      dismissServer(id, false);
-    } else {
-      dismissLocal(id);
-    }
-  };
-
-  const handleAcknowledge = (id) => {
-    dismissServer(id, true);
-  };
-
-  const visible = useMemo(
-    () => tickers.filter((t) => !localDismissed.includes(t.id)),
+  const visibleTickers = useMemo(
+    () => tickers.filter((ticker) => !localDismissed.includes(ticker.id)),
     [tickers, localDismissed]
   );
 
-  const scrolls = visible.filter((t) => t.style === "scroll");
-  const rotates = visible.filter((t) => t.style === "rotate");
-  const statics = visible.filter((t) => t.style === "static");
+  useEffect(() => {
+    setActiveIndex((current) =>
+      visibleTickers.length
+        ? Math.min(current, visibleTickers.length - 1)
+        : 0
+    );
+  }, [visibleTickers.length]);
 
-  if (visible.length === 0) return null;
+  useEffect(() => {
+    if (rotateTimerRef.current) {
+      window.clearTimeout(rotateTimerRef.current);
+      rotateTimerRef.current = null;
+    }
+
+    if (visibleTickers.length < 2) return undefined;
+
+    const current = visibleTickers[activeIndex];
+    if (!current) return undefined;
+
+    const isScroll = current.style === "scroll";
+    const delay = isScroll
+      ? Math.max(1000, getScrollDuration(current.text) * 1000 + 600)
+      : ROTATE_INTERVAL_MS;
+
+    rotateTimerRef.current = window.setTimeout(() => {
+      setActiveIndex((currentIdx) =>
+        (currentIdx + 1) % visibleTickers.length
+      );
+    }, delay);
+
+    return () => {
+      if (rotateTimerRef.current) {
+        window.clearTimeout(rotateTimerRef.current);
+        rotateTimerRef.current = null;
+      }
+    };
+  }, [visibleTickers, activeIndex]);
+
+  const dismissLocal = useCallback((id) => {
+    setLocalDismissed((previous) => {
+      const next = Array.from(new Set([...previous, id]));
+      saveLocalDismissed(next);
+      return next;
+    });
+  }, []);
+
+  const dismissServer = useCallback(async (id, acknowledged) => {
+    const previous = tickerRef.current;
+    setTickers((current) => current.filter((ticker) => ticker.id !== id));
+
+    try {
+      await axios.post(
+        `${BASE_URL}/api/ticker/${id}/dismiss`,
+        { acknowledged: Boolean(acknowledged) },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+    } catch {
+      setTickers(previous);
+    }
+  }, [token]);
+
+  const handleDismiss = useCallback((id) => {
+    const ticker = tickerRef.current.find((item) => item.id === id);
+    if (!ticker) return;
+
+    if (isPersonalOrAckRequired(ticker)) dismissServer(id, false);
+    else dismissLocal(id);
+  }, [dismissLocal, dismissServer]);
+
+  const handleAcknowledge = useCallback(
+    (id) => dismissServer(id, true),
+    [dismissServer]
+  );
+
+  if (!visibleTickers.length) return null;
+
+  const current = visibleTickers[activeIndex] || visibleTickers[0];
+  const colors = resolveColors(current);
+  const scrolling = current.style === "scroll";
+  const canDismiss = current.dismissible && !current.requireAck;
+  const scrollDuration = getScrollDuration(current.text);
 
   return (
-    <div className="tk-wrapper">
-      {statics.map((t) => (
-        <StaticBar
-          key={t.id}
-          ticker={t}
-          onDismiss={handleDismiss}
-          onAcknowledge={handleAcknowledge}
-        />
-      ))}
+    <div className="zuca-ticker-shell" aria-live="polite">
+      <div
+        className="zuca-ticker-bar"
+        style={{
+          "--ticker-bg": colors.bg,
+          "--ticker-text": colors.text,
+        }}
+      >
+        <div className="zuca-ticker-content">
+          <div className="zuca-ticker-viewport">
+            <AnimatePresence mode="wait" initial={false}>
+              {scrolling ? (
+                <motion.div
+                  key={`scroll-${current.id}`}
+                  className="zuca-ticker-marquee"
+                  style={{ "--ticker-duration": `${scrollDuration}s` }}
+                  initial={{ opacity: 0, x: 30 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -30 }}
+                  transition={{ duration: 0.35, ease: "easeInOut" }}
+                >
+                  <span className="zuca-ticker-message">{current.text}</span>
+                  <span className="zuca-ticker-message" aria-hidden="true">
+                    {current.text}
+                  </span>
+                </motion.div>
+              ) : (
+                <motion.span
+                  key={`message-${current.id}`}
+                  className="zuca-ticker-message zuca-ticker-static"
+                  initial={{ opacity: 0, x: 30 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -30 }}
+                  transition={{ duration: 0.35, ease: "easeInOut" }}
+                >
+                  {current.text}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </div>
 
-      {rotates.length > 0 && (
-        <RotateBar
-          tickers={rotates}
-          onDismiss={handleDismiss}
-          onAcknowledge={handleAcknowledge}
-        />
-      )}
+          <TickerAction
+            ticker={current}
+            color={colors.text}
+            onAcknowledge={handleAcknowledge}
+          />
 
-      {scrolls.map((t) => (
-        <ScrollBar
-          key={t.id}
-          ticker={t}
-          onDismiss={handleDismiss}
-          onAcknowledge={handleAcknowledge}
-        />
-      ))}
+          {canDismiss && (
+            <button
+              type="button"
+              className="zuca-ticker-dismiss"
+              onClick={() => handleDismiss(current.id)}
+              aria-label="Dismiss this announcement"
+              title="Dismiss announcement"
+            >
+              <FiX size={15} />
+            </button>
+          )}
+        </div>
+
+        {visibleTickers.length > 1 && (
+          <div className="zuca-ticker-footer">
+            <div className="zuca-ticker-indicators">
+              {visibleTickers.map((ticker, index) => (
+                <button
+                  key={ticker.id}
+                  type="button"
+                  className={`zuca-ticker-indicator ${
+                    index === activeIndex ? "is-active" : ""
+                  }`}
+                  onClick={() => setActiveIndex(index)}
+                  aria-label={`Show announcement ${index + 1} of ${visibleTickers.length}`}
+                  aria-current={index === activeIndex ? "true" : undefined}
+                />
+              ))}
+            </div>
+            <span className="zuca-ticker-count">
+              {activeIndex + 1} / {visibleTickers.length}
+            </span>
+          </div>
+        )}
+      </div>
 
       <style>{tickerCSS}</style>
     </div>
@@ -377,152 +353,181 @@ export default function SmartTicker() {
 }
 
 const tickerCSS = `
-  .tk-wrapper {
+  .zuca-ticker-shell {
     position: sticky;
     top: 0;
     z-index: 40;
     width: 100%;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    max-width: 100%;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  .tk-scroll-row {
+  .zuca-ticker-bar {
+    box-sizing: border-box;
+    width: 100%;
+    overflow: hidden;
+   padding: 4px 16px 3px;
+    color: var(--ticker-text, #fff);
+    background: var(--ticker-bg, #1e293b);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+    transition: background 0.3s ease, color 0.3s ease;
+  }
+
+  .zuca-ticker-content {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
-    font-size: 13.5px;
-    font-weight: 600;
+    gap: 14px;
+    width: 100%;
+    min-height: 17px;
+    
   }
 
-  .tk-scroll-viewport {
-    flex: 1;
-    overflow: hidden;
-    white-space: nowrap;
+  .zuca-ticker-viewport {
     position: relative;
-    min-width: 0;
-  }
-
-  .tk-scroll-content {
-    display: inline-flex;
+    display: flex;
+    flex: 1 1 auto;
     align-items: center;
-    gap: 10px;
-    padding-left: 100%;
-    animation: tk-scroll linear infinite;
-    will-change: transform;
+    min-width: 0;
+    overflow: hidden;
   }
 
-  .tk-scroll-text {
-    display: inline-block;
+  .zuca-ticker-message {
+    font-size: 13px;
+    line-height: 1.5;
+    font-weight: 550;
+    letter-spacing: 0.005em;
   }
 
-  @keyframes tk-scroll {
-    0%   { transform: translateX(0); }
-    100% { transform: translateX(-100%); }
+  .zuca-ticker-static {
+    display: block;
+    width: 100%;
+    overflow-wrap: anywhere;
   }
 
-  .tk-rotate-bar {
-    padding: 11px 16px;
-    font-size: 13.5px;
-    font-weight: 600;
-    text-align: center;
-    transition: background 0.3s ease;
-    min-height: 40px;
+  .zuca-ticker-marquee {
+    display: flex;
+    align-items: center;
+    gap: 64px;
+    width: max-content;
+    min-width: max-content;
+    white-space: nowrap;
+    animation: zucaTickerMarquee var(--ticker-duration, 18s) linear infinite;
+    will-change: transform, opacity;
   }
 
-  .tk-rotate-body {
-    animation: tk-fade 0.4s ease;
+  .zuca-ticker-bar:hover .zuca-ticker-marquee,
+  .zuca-ticker-bar:focus-within .zuca-ticker-marquee {
+    animation-play-state: paused;
+  }
+
+  .zuca-ticker-action {
     display: inline-flex;
+    flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    flex-wrap: wrap;
-    gap: 10px;
+    gap: 5px;
+    margin: 0;
+    padding: 3px 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
     line-height: 1.4;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+    cursor: pointer;
   }
 
-  @keyframes tk-fade {
-    from { opacity: 0; transform: translateY(-3px); }
-    to   { opacity: 1; transform: translateY(0); }
+  .zuca-ticker-dismiss {
+    display: inline-flex;
+    flex: 0 0 26px;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+    opacity: 0.85;
   }
 
-  .tk-rotate-text {
-    display: inline-block;
+  .zuca-ticker-dismiss:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.13);
   }
 
-  .tk-static-bar {
-    padding: 11px 16px;
+  .zuca-ticker-footer {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 12px;
-    font-size: 13.5px;
-    font-weight: 600;
-    min-height: 40px;
+    justify-content: center;
+    min-height: 1px;
+    margin-top: 4px;
   }
 
-  .tk-static-text {
-    flex: 1;
-    line-height: 1.5;
-    word-break: break-word;
+  .zuca-ticker-indicators {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
   }
 
-  .tk-link-cta {
-    text-decoration: underline;
-    font-weight: 700;
-    font-size: inherit;
-    font-family: inherit;
-    opacity: 0.95;
-    transition: opacity 0.15s ease;
-    white-space: nowrap;
-    flex-shrink: 0;
-    cursor: pointer;
-    background: transparent;
-    border: none;
+  .zuca-ticker-indicator {
+    width: 6px;
+    height: 1px;
+    min-width: 6px;
     padding: 0;
-    color: inherit;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ticker-text);
+    opacity: 0.38;
+    cursor: pointer;
   }
 
-  .tk-link-cta:hover {
+  .zuca-ticker-indicator.is-active {
+    width: 17px;
+    border-radius: 5px;
     opacity: 1;
   }
 
-  .tk-dots {
-    display: flex;
-    justify-content: center;
-    gap: 4px;
-    margin-top: 6px;
+  .zuca-ticker-count {
+    position: absolute;
+    right: 0;
+    font-size: 10px;
+    line-height: 1;
+    opacity: 0.75;
+    font-variant-numeric: tabular-nums;
   }
 
-  .tk-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    transition: opacity 0.3s ease;
+  @keyframes zucaTickerMarquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
   }
-
-  .tk-close-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent;
-    border: none;
-    color: inherit;
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
-    cursor: pointer;
-    opacity: 0.85;
-    transition: opacity 0.15s ease, background 0.15s ease;
-    padding: 0;
-    flex-shrink: 0;
-  }
-
-  .tk-close-btn:hover { opacity: 1; background: rgba(255, 255, 255, 0.15); }
 
   @media (max-width: 640px) {
-    .tk-scroll-row { font-size: 12.5px; padding: 9px 12px; gap: 8px; }
-    .tk-rotate-bar { font-size: 12.5px; padding: 10px 12px; }
-    .tk-static-bar { font-size: 12.5px; padding: 10px 12px; gap: 8px; }
+    .zuca-ticker-bar { padding: 8px 10px 6px; }
+    .zuca-ticker-content { gap: 9px; }
+    .zuca-ticker-message { font-size: 12px; line-height: 1.45; }
+    .zuca-ticker-action { font-size: 11px; }
+    .zuca-ticker-dismiss {
+      width: 23px;
+      height: 23px;
+      flex-basis: 23px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .zuca-ticker-marquee {
+      animation: none !important;
+      transform: none !important;
+    }
   }
 `;
