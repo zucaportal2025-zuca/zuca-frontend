@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import BASE_URL from "../api";
 import logo from "../assets/zuca-logo.png";
+import { renderAdDescription } from "../lib/adRender";
 import ProfileSettings from "../components/ProfileSettings";
 import React from "react";
 import CoverCropper from "../components/CoverCropper";
@@ -130,38 +131,7 @@ const formatAdText = (text) => {
   }
   return out.join("\n\n");
 };
-const AdDescription = ({ description }) => {
-  if (!description) return null;
-
-  let cleaned = String(description)
-    .replace(/```html/gi, "")
-    .replace(/```/g, "")
-    .replace(/\\</g, "<")
-    .replace(/\\>/g, ">")
-    .replace(/\\:/g, ":")
-    .replace(/\\@/g, "@")
-    .trim();
-
-  // Detect HTML after removing escaped characters
-  const hasHTML = /<\/?[a-z][\s\S]*>/i.test(cleaned);
-
-  if (hasHTML) {
-    return (
-      <div
-        className="zd-ad-description"
-        dangerouslySetInnerHTML={{
-          __html: DOMPurify.sanitize(cleaned)
-        }}
-      />
-    );
-  }
-
-  return (
-    <div className="zd-ad-description">
-      <p>{formatAdText(cleaned)}</p>
-    </div>
-  );
-};
+const AdDescription = ({ description }) => renderAdDescription(description);
 const money = (n) => `KES ${(n || 0).toLocaleString()}`;
 const ago = (d) => {
   if (!d) return "";
@@ -1988,6 +1958,25 @@ const nextEventText = nextEvent
   width: 100%;
   line-height: 1.65;
   overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+}
+.zd-ad-description * {
+  max-width: 100%;
+}
+.zd-ad-description table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  table-layout: fixed;
+}
+.zd-ad-description th,
+.zd-ad-description td {
+  border: 1px solid #d1d5db;
+  padding: 9px 12px;
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
 }
 
 .zd-ad-description p {
@@ -2449,10 +2438,25 @@ const nextEventText = nextEvent
 }
 .zd-adimg img{
   width:100%;
-  height:100%;
+  height:auto;
   max-height:380px;
-  object-fit:fill;
+  object-fit:cover;
   display:block;
+}
+
+
+@media (min-width: 768px) {
+  .zd-adimg {
+    align-items: center;
+    aspect-ratio: 16 / 9;
+    max-height: 380px;
+    background: #f1f5f9;   /* soft slate — the bars look like padding */
+  }
+  .zd-adimg img {
+    height: 100%;
+    max-height: 380px;
+    object-fit: contain;
+  }
 }
 .zd-adph{height:180px;display:grid;place-items:center;color:#94a3b8}
 
