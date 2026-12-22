@@ -8,6 +8,7 @@ import React from "react";
 import CoverCropper from "../components/CoverCropper";
 import QRScanner from "../components/member/attendance/QRScanner";
 import { QrCode, Radio } from "lucide-react";
+import DOMPurify from "dompurify";
 import {
   FiBell, FiRefreshCw, FiCamera, FiSliders, FiX, FiChevronRight, FiChevronLeft,
   FiHome, FiCalendar, FiMessageCircle, FiHeart, FiMusic, FiImage, FiBook, FiGrid,
@@ -128,6 +129,38 @@ const formatAdText = (text) => {
     out.push(sentences.slice(i, i + 2).join(" "));
   }
   return out.join("\n\n");
+};
+const AdDescription = ({ description }) => {
+  if (!description) return null;
+
+  let cleaned = String(description)
+    .replace(/```html/gi, "")
+    .replace(/```/g, "")
+    .replace(/\\</g, "<")
+    .replace(/\\>/g, ">")
+    .replace(/\\:/g, ":")
+    .replace(/\\@/g, "@")
+    .trim();
+
+  // Detect HTML after removing escaped characters
+  const hasHTML = /<\/?[a-z][\s\S]*>/i.test(cleaned);
+
+  if (hasHTML) {
+    return (
+      <div
+        className="zd-ad-description"
+        dangerouslySetInnerHTML={{
+          __html: DOMPurify.sanitize(cleaned)
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="zd-ad-description">
+      <p>{formatAdText(cleaned)}</p>
+    </div>
+  );
 };
 const money = (n) => `KES ${(n || 0).toLocaleString()}`;
 const ago = (d) => {
@@ -1247,9 +1280,7 @@ const nextEventText = nextEvent
                   <div className="zd-adtx">
                     <small>ZETECH UNIVERSITY CATHOLIC ACTION</small>
                     {ad.title && <h2>{ad.title}</h2>}
-{ad.description && (
-  <p>{formatAdText(ad.description)}</p>
-)}
+<AdDescription description={ad.description} />
                     {ad.link && (
                       <button className="zd-btn" onClick={() => (window.location.href = ad.link)}>
                         {ad.buttonText || "Go to page"} <FiArrowRight />
@@ -1695,9 +1726,7 @@ const nextEventText = nextEvent
             <div>
               <small>ZETECH UNIVERSITY CATHOLIC ACTION</small>
               {ad.title && <h2>{ad.title}</h2>}
-{ad.description && (
-  <p>{formatAdText(ad.description)}</p>
-)}
+<AdDescription description={ad.description} />
               {ad.buttonText && ad.link && <button className="zd-btn" onClick={() => (window.location.href = ad.link)}>{ad.buttonText} <FiArrowRight /></button>}
             </div>
           </div>
@@ -1953,6 +1982,51 @@ const nextEventText = nextEvent
   max-width:calc(100% - 100px);   /* leaves room for the Refresh button on the left */
   flex-wrap:wrap;                 /* 👈 wrap into rows when space runs out */
   justify-content:flex-end;       /* 👈 keep them anchored right */
+}
+
+.zd-ad-description {
+  width: 100%;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.zd-ad-description p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.zd-ad-description table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+}
+
+.zd-ad-description th,
+.zd-ad-description td {
+  border: 1px solid #d1d5db;
+  padding: 9px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.zd-ad-description img {
+  max-width: 100%;
+  height: auto;
+}
+
+.zd-ad-description ul,
+.zd-ad-description ol {
+  padding-left: 24px;
+}
+
+.zd-ad-description a {
+  text-decoration: underline;
+}
+
+.zd-ad-description h1,
+.zd-ad-description h2,
+.zd-ad-description h3 {
+  margin: 12px 0;
 }
 
 
