@@ -1,6 +1,7 @@
 // frontend/src/pages/admin/Advertisements.jsx
 
 import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../../api";
 import {
   FiPlus, FiEdit2, FiTrash2, FiPower, FiRefreshCw, FiImage,
@@ -9,6 +10,8 @@ import {
   FiMoreVertical, FiLink,
 } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
+import { isHtmlContent, renderAdDescription } from "../../lib/adRender";
+
 
 /* =========================================================
    PORTAL PAGES (grouped)
@@ -299,7 +302,7 @@ const Advertisements = () => {
     active: true,
     image: null,
   });
-
+const [descMode, setDescMode] = useState("text"); // "text" | "html"
   const successTimer = useRef(null);
   const errorTimer = useRef(null);
   const searchDebounce = useRef(null);
@@ -420,39 +423,39 @@ const Advertisements = () => {
     setForm((prev) => ({ ...prev, link: value }));
   };
 
-  const openCreateModal = () => {
-    setEditingAd(null);
-    setForm({
-      title: "",
-      description: "",
-      buttonText: "",
-      link: "/",
-      startDate: "",
-      endDate: "",
-      active: true,
-      image: null,
-    });
-    setError("");
-    setShowModal(true);
-  };
-
+ const openCreateModal = () => {
+  setEditingAd(null);
+  setForm({
+    title: "",
+    description: "",
+    buttonText: "",
+    link: "/",
+    startDate: "",
+    endDate: "",
+    active: true,
+    image: null,
+  });
+  setDescMode("text");
+  setError("");
+  setShowModal(true);
+};
   const openEditModal = (ad) => {
-    setEditingAd(ad);
-    setOpenRowMenu(null);
-    setForm({
-      title: ad.title || "",
-      description: ad.description || "",
-      buttonText: ad.buttonText || "",
-      link: ad.link || "/",
-      startDate: ad.startDate ? formatDateTimeLocal(ad.startDate) : "",
-      endDate: ad.endDate ? formatDateTimeLocal(ad.endDate) : "",
-      active: ad.active,
-      image: null,
-    });
-    setError("");
-    setShowModal(true);
-  };
-
+  setEditingAd(ad);
+  setOpenRowMenu(null);
+  setForm({
+    title: ad.title || "",
+    description: ad.description || "",
+    buttonText: ad.buttonText || "",
+    link: ad.link || "/",
+    startDate: ad.startDate ? formatDateTimeLocal(ad.startDate) : "",
+    endDate: ad.endDate ? formatDateTimeLocal(ad.endDate) : "",
+    active: ad.active,
+    image: null,
+  });
+  setDescMode(isHtmlContent(ad.description) ? "html" : "text");
+  setError("");
+  setShowModal(true);
+};
   /* ---------------- SAVE ---------------- */
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -872,7 +875,7 @@ const Advertisements = () => {
       {/* =========================================================
           CREATE / EDIT MODAL
          ========================================================= */}
-      {showModal && (
+      {showModal && createPortal(
         <div
           className="ads-modal-overlay"
           onClick={() => !saving && setShowModal(false)}
@@ -897,7 +900,7 @@ const Advertisements = () => {
 
             <form onSubmit={handleSubmit} className="ads-modal-body">
               {/* IMAGE */}
-              <div className="ads-field">
+              <div className="ads-field ads-image-field">
                 <label>Advertisement image</label>
                 <label className="ads-upload">
                   {form.image ? (
@@ -940,15 +943,54 @@ const Advertisements = () => {
               </div>
 
               {/* DESCRIPTION */}
-              <div className="ads-field">
-                <label>Description</label>
-                <textarea
-                  name="description"
-                  value={form.description}
-                  onChange={handleChange}
-                  placeholder="Describe the advertisement"
-                  rows={4}
-                />
+              <div className="ads-field ads-desc-field">
+                <div className="ads-desc-head">
+                  <label>Description</label>
+                  <div className="ads-mode-switch">
+                    <button
+                      type="button"
+                      className={descMode === "text" ? "active" : ""}
+                      onClick={() => setDescMode("text")}
+                    >
+                      Plain text
+                    </button>
+                    <button
+                      type="button"
+                      className={descMode === "html" ? "active" : ""}
+                      onClick={() => setDescMode("html")}
+                    >
+                      HTML
+                    </button>
+                  </div>
+                </div>
+
+                <div className="ads-desc-split">
+                  <div className="ads-desc-editor">
+                    <textarea
+                      name="description"
+                      value={form.description}
+                      onChange={handleChange}
+                      placeholder={
+                        descMode === "html"
+                          ? "<h2>Title</h2><p>Your HTML here…</p>"
+                          : "Describe the advertisement"
+                      }
+                      rows={descMode === "html" ? 14 : 8}
+                      className={descMode === "html" ? "ads-mono" : ""}
+                    />
+                  </div>
+
+                  <div className="ads-preview">
+                    <div className="ads-preview-label">Live preview</div>
+                    <div className="ads-preview-box">
+                      {form.description ? (
+                        renderAdDescription(form.description)
+                      ) : (
+                        <span className="ads-preview-empty">Nothing to preview yet</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* BUTTON TEXT */}
@@ -1056,7 +1098,8 @@ const Advertisements = () => {
               </div>
             </form>
           </div>
-        </div>
+                </div>,
+        document.body
       )}
 
       <style>{mainCSS}</style>
@@ -1371,16 +1414,22 @@ const baseCSS = `
 
   /* ---------- MODAL ---------- */
   .ads-modal-overlay {
-    position: fixed; inset: 0; background: rgba(15, 15, 15, 0.5);
-    backdrop-filter: blur(2px); display: flex; align-items: center;
-    justify-content: center; padding: 16px; z-index: 1000;
+    position: fixed; inset: 0;
+    background: #fafafa;
+    display: flex; align-items: stretch;
+    justify-content: center; padding: 0;
+    z-index: 2147483647;
+    isolation: isolate;
   }
   .ads-modal {
-    background: #ffffff; border-radius: 16px;
-    width: 100%; max-width: 640px; max-height: 92vh;
+    background: #ffffff;
+    border-radius: 0;
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    max-height: 100vh;
     display: flex; flex-direction: column; overflow: hidden;
-    box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.2);
-    animation: ads-modal-in 0.2s ease;
+    box-shadow: none;
   }
   @keyframes ads-modal-in {
     from { opacity: 0; transform: translateY(8px) scale(0.98); }
@@ -1442,7 +1491,7 @@ const baseCSS = `
 
   .ads-upload-placeholder {
     display: flex; flex-direction: column; align-items: center;
-    justify-content: center; gap: 6px; padding: 32px 20px;
+    justify-content: center; gap: 4px; padding: 18px 14px;
     color: #737373; text-align: center;
   }
   .ads-upload-placeholder strong {
@@ -1450,6 +1499,9 @@ const baseCSS = `
   }
   .ads-upload-placeholder span { font-size: 12px; }
 
+  .ads-upload {
+    max-width: 320px;
+  }
   .ads-upload-preview {
     position: relative; aspect-ratio: 16 / 9; overflow: hidden;
   }
@@ -1499,6 +1551,131 @@ const baseCSS = `
     border-top: 1px solid #f0f0f0; background: #fafafa;
   }
 
+  /* ---------- HTML DESCRIPTION EDITOR ---------- */
+  .ads-desc-head {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 10px; flex-wrap: wrap;
+  }
+  .ads-mode-switch {
+    display: inline-flex; background: #f5f5f5;
+    border: 1px solid #e5e5e5; border-radius: 8px; padding: 2px;
+  }
+  .ads-mode-switch button {
+    border: none; background: transparent; cursor: pointer;
+    padding: 5px 11px; border-radius: 6px;
+    font-size: 11.5px; font-weight: 600; color: #737373;
+    font-family: inherit; transition: all 0.15s ease;
+  }
+  .ads-mode-switch button:hover { color: #171717; }
+  .ads-mode-switch button.active {
+    background: #0f0f0f; color: #ffffff;
+  }
+
+  .ads-mono {
+    font-family: 'SF Mono', Menlo, Consolas, monospace !important;
+    font-size: 12.5px !important;
+    line-height: 1.55;
+  }
+
+  .ads-preview {
+    margin-top: 10px;
+    border: 1px solid #e5e5e5; border-radius: 10px;
+    overflow: hidden; background: #ffffff;
+  }
+  .ads-preview-label {
+    font-size: 10.5px; font-weight: 700; color: #737373;
+    text-transform: uppercase; letter-spacing: 0.06em;
+    padding: 8px 12px; background: #fafafa;
+    border-bottom: 1px solid #f0f0f0;
+  }
+  .ads-preview-box {
+    padding: 14px; max-height: 320px; overflow-y: auto;
+    overflow-x: hidden;
+    font-size: 13px; color: #262626; line-height: 1.55;
+  }
+  .ads-preview-empty {
+    color: #a3a3a3; font-size: 12.5px; font-style: italic;
+  }
+
+  .ad-html-content { font-size: 13px; color: #262626; line-height: 1.55; }
+  .ad-html-content h1,
+  .ad-html-content h2,
+  .ad-html-content h3,
+  .ad-html-content h4 { margin: 0 0 8px 0; font-weight: 700; color: #0f0f0f; line-height: 1.25; }
+  .ad-html-content h1 { font-size: 18px; }
+  .ad-html-content h2 { font-size: 16px; }
+  .ad-html-content h3 { font-size: 14.5px; }
+  .ad-html-content p { margin: 0 0 8px 0; }
+  .ad-html-content ul,
+  .ad-html-content ol { margin: 0 0 8px 0; padding-left: 20px; }
+  .ad-html-content li { margin-bottom: 3px; }
+  .ad-html-content table {
+    width: 100%; border-collapse: collapse;
+    margin: 0 0 8px 0; font-size: 12.5px;
+  }
+  .ad-html-content th,
+  .ad-html-content td {
+    border: 1px solid #e5e5e5; padding: 6px 8px; text-align: left;
+    vertical-align: top;
+  }
+  .ad-html-content th { background: #fafafa; font-weight: 600; }
+  .ad-html-content a { color: #1d4ed8; text-decoration: underline; }
+  .ad-html-content img { max-width: 100%; height: auto; border-radius: 6px; }
+  .ad-html-content * { max-width: 100%; }
+
+  /* ---------- WIDE MODAL LAYOUT ---------- */
+  .ads-modal-body {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+    .ads-image-field { grid-column: 1 / -1; }
+  @media (min-width: 900px) {
+    .ads-modal-body {
+      grid-template-columns: 1fr 1fr;
+      gap: 16px 24px;
+    }
+    .ads-desc-field { grid-column: 1 / -1; }
+    .ads-image-field { grid-column: 1; }
+    .ads-modal-body > .ads-field:nth-child(2) { grid-column: 2; }
+    .ads-modal-body > .ads-field:nth-child(3) { grid-column: 1 / -1; }
+    .ads-modal-body > .ads-field:nth-child(4),
+    .ads-modal-body > .ads-field:nth-child(5) { grid-column: span 1; }
+    .ads-modal-body > .ads-field-row,
+    .ads-modal-body > .ads-toggle,
+    .ads-modal-body > .ads-modal-footer { grid-column: 1 / -1; }
+  }
+
+  .ads-desc-split {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+    align-items: stretch;
+  }
+  .ads-desc-editor { display: flex; }
+  .ads-desc-editor textarea {
+    flex: 1;
+    min-height: 260px;
+  }
+
+  @media (min-width: 900px) {
+    .ads-desc-split {
+      grid-template-columns: 1fr 1fr;
+    }
+    .ads-preview { margin-top: 0; }
+    .ads-preview-box {
+      max-height: none;
+      height: 100%;
+      min-height: 260px;
+    }
+    .ads-preview { display: flex; flex-direction: column; }
+  }
+
+  @media (max-width: 900px) {
+    .ads-modal { max-height: 100vh; }
+    .ads-modal-overlay { padding: 0; }
+  }
   /* ---------- RESPONSIVE ---------- */
   @media (max-width: 768px) {
     .ads-container { padding: 20px 16px 40px; }
