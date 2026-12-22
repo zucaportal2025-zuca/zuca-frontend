@@ -48,7 +48,7 @@ const emptyRow = (type = "IN") => ({
   description: "",
   category: type === "IN" ? "Contributions" : "Choir Expenses",
   amount: "",
-    reference: "",
+  reference: "",
   projectId: "",
   notes: "",
 });
@@ -411,7 +411,7 @@ export default function TreasurerReports() {
     const placeholders = valid.map((r, i) => ({
       id: `tmp-${Date.now()}-${i}`,
       date: r.date, description: r.description.trim(), category: r.category,
-           type: bulkType, amount: parseFloat(r.amount), reference: r.reference || null,
+      type: bulkType, amount: parseFloat(r.amount), reference: r.reference || null,
       notes: r.notes || null,
       projectId: r.projectId || null, attachments: [],
     }));
@@ -563,28 +563,97 @@ export default function TreasurerReports() {
   /* ---- narrative builder: names every transaction ---- */
   const buildNarrative = (report) => {
     if (!report) return null;
-    const { transactions, totalIn, totalOut,balance, netChange, openingBalance, closingBalance, startDate, endDate, scopeLabel } = report;
+    const { transactions, totalIn, totalOut, balance, netChange, openingBalance, closingBalance, startDate, endDate, scopeLabel } = report;
     const fmt = (n) => `KES ${Number(n).toLocaleString()}`;
     const fmtDate = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-    const group = (type) => {
+    const groupByCat = (entries, type) => {
       const map = {};
-      for (const t of transactions) {
+      for (const t of entries) {
         if (t.type !== type) continue;
-        if (!map[t.category]) map[t.category] = { total: 0, entries: [] };
+        if (!map[t.category]) map[t.category] = { category: t.category, total: 0, entries: [] };
         map[t.category].total += Number(t.amount);
         map[t.category].entries.push(t);
       }
-      return Object.entries(map)
-        .sort((a, b) => b[1].total - a[1].total)
-        .map(([cat, g]) => ({
-          category: cat,
-          total: g.total,
+      return Object.values(map)
+        .sort((a, b) => b.total - a.total)
+        .map((g) => ({
+          ...g,
           entries: [...g.entries].sort((x, y) => Number(y.amount) - Number(x.amount)),
         }));
     };
-    const incomes = group("IN");
-    const expenses = group("OUT");
+    const incomes = groupByCat(transactions, "IN");
+    const expenses = groupByCat(transactions, "OUT");
+
+    const groupByProject = () => {
+      const map = {};
+      for (const t of transactions) {
+        const key = t.project?.id || "__general__";
+        const name = t.project?.name || "General (unassigned)";
+        if (!map[key]) {
+          map[key] = { name, totalIn: 0, totalOut: 0, entries: [] };
+        }
+        if (t.type === "IN") map[key].totalIn += Number(t.amount);
+        else map[key].totalOut += Number(t.amount);
+        map[key].entries.push(t);
+      }
+      return Object.values(map).sort(
+        (a, b) => (b.totalIn + b.totalOut) - (a.totalIn + a.totalOut)
+      );
+    };
+    const projects = groupByProject();
+
+    const projectSentences = projects.map((p) => {
+      const net = p.totalIn - p.totalOut;
+      const netAbs = Math.abs(net);
+      const f = (n) => `KES ${Number(n).toLocaleString()}`;
+
+      const inCats = [];
+      const outCats = [];
+      const inMap = {};
+      const outMap = {};
+      for (const t of p.entries) {
+        const target = t.type === "IN" ? inMap : outMap;
+        if (!target[t.category]) target[t.category] = { category: t.category, total: 0, entries: [] };
+        target[t.category].total += Number(t.amount);
+        target[t.category].entries.push(t);
+      }
+      Object.values(inMap).sort((a, b) => b.total - a.total).forEach((g) => {
+        inCats.push({ ...g, entries: [...g.entries].sort((x, y) => Number(y.amount) - Number(x.amount)) });
+      });
+      Object.values(outMap).sort((a, b) => b.total - a.total).forEach((g) => {
+        outCats.push({ ...g, entries: [...g.entries].sort((x, y) => Number(y.amount) - Number(x.amount)) });
+      });
+
+      const inLines = inCats.map((g) => `${g.category} (${f(g.total)})`);
+      const spentLines = outCats.map((g) => `${g.category} (${f(g.total)})`);
+
+      const verdictLine = net > 0
+        ? `It ended with a surplus of ${f(net)}.`
+        : net < 0
+          ? `It ended with a deficit of ${f(netAbs)}.`
+          : `It broke even. Every shilling received was spent.`;
+
+      const summary =
+        `This project received ${f(p.totalIn)} from ${inLines.length || 0} source${inLines.length === 1 ? "" : "s"}` +
+        ` and spent ${f(p.totalOut)} on ${spentLines.length || 0} categor${spentLines.length === 1 ? "y" : "ies"}. ` +
+        verdictLine;
+
+      return {
+        name: p.name,
+        totalIn: p.totalIn,
+        totalOut: p.totalOut,
+        net,
+        netAbs,
+        entryCount: p.entries.length,
+        inCats,
+        outCats,
+        inLines,
+        spentLines,
+        verdictLine,
+        summary,
+      };
+    });
 
     const byMonth = {};
     for (const t of transactions) {
@@ -597,38 +666,39 @@ export default function TreasurerReports() {
     const months = Object.entries(byMonth).sort((a, b) => a[0].localeCompare(b[0]));
 
     const entryLine = (e) => {
-  const ref = e.reference ? ` (ref ${e.reference})` : "";
-  const proj = e.project?.name ? ` [${e.project.name}]` : "";
-  return `${e.description || "untitled"} - ${fmt(e.amount)}${ref}${proj}`;
-};
+      const ref = e.reference ? ` (ref ${e.reference})` : "";
+      const proj = e.project?.name ? ` [${e.project.name}]` : "";
+      return `${e.description || "untitled"} - ${fmt(e.amount)}${ref}${proj}`;
+    };
 
- const incomeSentences = incomes.map(({ category, total, entries }) => {
-  const pct = totalIn > 0 ? ((total / totalIn) * 100).toFixed(1) : "0.0";
-  const summary = entries.length === 1
-    ? `${category}: ${fmt(total)} (${pct}% of total income) from 1 entry.`
-    : `${category}: ${fmt(total)} (${pct}% of total income) across ${entries.length} entries.`;
-  const itemLines = entries.map((e) => entryLine(e));
-  return { category, summary, itemLines };
-});
+    const incomeSentences = incomes.map(({ category, total, entries }) => {
+      const pct = totalIn > 0 ? ((total / totalIn) * 100).toFixed(1) : "0.0";
+      const summary = entries.length === 1
+        ? `${category}: ${fmt(total)} (${pct}% of total income) from 1 entry.`
+        : `${category}: ${fmt(total)} (${pct}% of total income) across ${entries.length} entries.`;
+      const itemLines = entries.map((e) => entryLine(e));
+      return { category, summary, itemLines };
+    });
 
-const expenseSentences = expenses.map(({ category, total, entries }) => {
-  const pct = totalOut > 0 ? ((total / totalOut) * 100).toFixed(1) : "0.0";
-  const summary = entries.length === 1
-    ? `${category}: ${fmt(total)} (${pct}% of total expenses) on 1 item.`
-    : `${category}: ${fmt(total)} (${pct}% of total expenses) across ${entries.length} items.`;
-  const itemLines = entries.map((e) => entryLine(e));
-  return { category, summary, itemLines };
-});
+    const expenseSentences = expenses.map(({ category, total, entries }) => {
+      const pct = totalOut > 0 ? ((total / totalOut) * 100).toFixed(1) : "0.0";
+      const summary = entries.length === 1
+        ? `${category}: ${fmt(total)} (${pct}% of total expenses) on 1 item.`
+        : `${category}: ${fmt(total)} (${pct}% of total expenses) across ${entries.length} items.`;
+      const itemLines = entries.map((e) => entryLine(e));
+      return { category, summary, itemLines };
+    });
+
     const monthLines = months.map(([, m]) => {
-  const net = m.in - m.out;
-  return `${m.label}: received ${fmt(m.in)}, spent ${fmt(m.out)}, net ${net >= 0 ? "+" : "-"}${fmt(Math.abs(net))}`;
-});
+      const net = m.in - m.out;
+      return `${m.label}: received ${fmt(m.in)}, spent ${fmt(m.out)}, net ${net >= 0 ? "+" : "-"}${fmt(Math.abs(net))}`;
+    });
 
-   const verdict = netChange > 0
-  ? `The period recorded a surplus of ${fmt(netChange)}: income exceeded expenses and reserves grew from ${fmt(openingBalance)} to ${fmt(closingBalance)}.`
-  : netChange < 0
-    ? `The period recorded a deficit of ${fmt(Math.abs(netChange))}: expenses exceeded income and reserves were drawn down from ${fmt(openingBalance)} to ${fmt(closingBalance)}.`
-    : `The period was break-even: income and expenses matched, leaving the balance unchanged at ${fmt(closingBalance)}.`;
+    const verdict = netChange > 0
+      ? `The period recorded a surplus of ${fmt(netChange)}: income exceeded expenses and reserves grew from ${fmt(openingBalance)} to ${fmt(closingBalance)}.`
+      : netChange < 0
+        ? `The period recorded a deficit of ${fmt(Math.abs(netChange))}: expenses exceeded income and reserves were drawn down from ${fmt(openingBalance)} to ${fmt(closingBalance)}.`
+        : `The period was break even: income and expenses matched, leaving the balance unchanged at ${fmt(closingBalance)}.`;
 
     return {
       period: `${fmtDate(startDate)} to ${fmtDate(endDate)}`,
@@ -642,6 +712,8 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
       monthLines,
       topIncome: incomes[0] || null,
       topExpense: expenses[0] || null,
+      projects: projectSentences,
+      hasProjects: projectSentences.length > 0,
       verdict,
       hasIncomes: incomes.length > 0,
       hasExpenses: expenses.length > 0,
@@ -678,7 +750,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
           const tx = (p.transactions || []).map((t) => ({ ...t, project: { id: p.id, name: p.name } }));
           const start = p.startDate ? p.startDate.slice(0, 10) : "2000-01-01";
           const end = p.endDate ? p.endDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
-          setReportData(buildReport(tx, start, end, `Project · ${p.name}`));
+          setReportData(buildReport(tx, start, end, `Project - ${p.name}`));
         }
       }
       flash("Report generated");
@@ -695,7 +767,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
     if (!el) return;
     html2pdf().set({
       margin: [0.5, 0.5, 0.5, 0.5],
-      filename: `ZUCA-report-${(reportData.scopeLabel || reportData.startDate).replace(/\W+/g, "_")}.pdf`,
+      filename: `ZUCA TREASURY REPORT FOR: ${String(reportData.scopeLabel || reportData.startDate || "report").replace(/[^a-zA-Z0-9]+/g, "_")}.pdf`,
       image: { type: "jpeg", quality: 0.98 },
       html2canvas: { scale: 2, letterRendering: true, useCORS: true },
       jsPDF: { unit: "in", format: "a4", orientation: "portrait" },
@@ -717,7 +789,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
       .rpt-section h4{margin:0 0 10px;text-transform:uppercase;font-size:11px;letter-spacing:.5px;color:#555}
       .rpt-list{list-style:none;padding:0;margin:0}
       .rpt-list li{font-size:12px;line-height:1.6;margin-bottom:6px;padding-left:14px;position:relative}
-      .rpt-list li::before{content:'●';position:absolute;left:0;color:#888;font-size:8px;top:5px}
+      .rpt-list li::before{content:'\u2022';position:absolute;left:0;color:#888;font-size:8px;top:5px}
       table{width:100%;border-collapse:collapse;margin:16px 0}
       th,td{border:1px solid #ddd;padding:8px;text-align:left;font-size:12px}
       th{background:#f2f2f2}
@@ -727,8 +799,9 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
       .rpt-tx-amt{text-align:right;font-weight:600}
       .rpt-foot{margin-top:30px;text-align:center;font-size:11px;border-top:1px solid #ddd;padding-top:14px;color:#666}
     </style></head><body>${el.innerHTML}</body></html>`;
+    const safeName = String(reportData.scopeLabel || reportData.startDate || "report").replace(/[^a-zA-Z0-9]+/g, "_");
     saveAs(new Blob([html], { type: "application/msword" }),
-      `ZUCA-report-${(reportData.scopeLabel || reportData.startDate).replace(/\W+/g, "_")}.doc`);
+      `ZUCA TREASURY REPORT FOR: ${safeName}.doc`);
     flash("Word downloaded");
   };
 
@@ -748,19 +821,19 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Ledger");
-    XLSX.writeFile(wb, `ZUCA-ledger-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `ZUCA ledger ${new Date().toISOString().slice(0, 10)}.xlsx`);
     flash("Ledger exported");
   };
 
   const exportMembersXLSX = () => {
     const rows = members.map((m) => ({
-      Name: m.name, "Membership #": m.membershipNumber || "—", Jumuia: m.jumuia,
+      Name: m.name, "Membership #": m.membershipNumber || "-", Jumuia: m.jumuia,
       "Paid (KES)": m.total_paid || 0, "Pending (KES)": m.total_pending || 0, Status: m.status,
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Members");
-    XLSX.writeFile(wb, `ZUCA-members-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `ZUCA members ${new Date().toISOString().slice(0, 10)}.xlsx`);
     flash("Members exported");
   };
 
@@ -810,7 +883,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
           </div>
           {readOnly && !bannerDismissed && (
             <button className="banner-link" onClick={() => setShowReopen(true)}>
-              <FiLock size={12} /> Closed · reopen
+              <FiLock size={12} /> Closed, reopen
             </button>
           )}
         </div>
@@ -825,7 +898,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                 <span className="semester-item-title">{s.title}</span>
                 <span className={`tag tag-${s.status.toLowerCase()}`}>{s.status}</span>
                 <span className="semester-item-dates">
-                  {new Date(s.startDate).toLocaleDateString()} – {new Date(s.endDate).toLocaleDateString()}
+                  {new Date(s.startDate).toLocaleDateString()} to {new Date(s.endDate).toLocaleDateString()}
                 </span>
               </button>
             ))}
@@ -833,7 +906,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
         )}
       </div>
 
-      {/* KPI row — no background on icons */}
+      {/* KPI row */}
       <div className="kpis">
         <Kpi icon={<FaWallet />} label="Opening" value={ledgerSummary.openingBalance} loading={semesterLoading} />
         <Kpi icon={<FaArrowDown />} label="IN" value={totals.totalIn} loading={semesterLoading} tone="in" />
@@ -846,7 +919,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
         <div className="banner">
           <FiLock size={16} />
           <div className="banner-body">
-            <strong>Semester closed — view only</strong>
+            <strong>Semester closed, view only</strong>
             <span>Reopen to make changes. All actions are audited.</span>
           </div>
           <div className="banner-actions">
@@ -874,13 +947,13 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                 <FiSearch size={13} className="input-ico" />
                 <input
                   className="input"
-                  placeholder="Search…"
+                  placeholder="Search"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
               </div>
               <input type="date" className="input" value={dateRange.start} onChange={(e) => setDateRange({ ...dateRange, start: e.target.value })} />
-              <span className="dim">–</span>
+              <span className="dim">to</span>
               <input type="date" className="input" value={dateRange.end} onChange={(e) => setDateRange({ ...dateRange, end: e.target.value })} />
               <select className="input select" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}>
                 <option value="all">All projects</option>
@@ -904,7 +977,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
           {semesterLoading ? (
             <div className="panel-state"><Spinner label="Loading ledger" /></div>
           ) : visibleTx.length === 0 ? (
-            <div className="panel-state"><FaBook size={32} /><p>No transactions</p><span>Add one or bulk-import to begin.</span></div>
+            <div className="panel-state"><FaBook size={32} /><p>No transactions</p><span>Add one or bulk import to begin.</span></div>
           ) : isMobile ? (
             <MobileCards list={visibleTx} onEdit={startEdit} onDelete={deleteTx} readOnly={readOnly} />
           ) : (
@@ -923,11 +996,11 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                       <td className="nowrap dim">{new Date(t.date).toLocaleDateString()}</td>
                       <td className="cell-strong">{t.description}</td>
                       <td className="dim">{t.category}</td>
-                      <td>{t.project ? <span className="tag tag-project">{t.project.name}</span> : <span className="dim">—</span>}</td>
-                      <td className="num cell-in">{t.type === "IN" ? Number(t.amount).toLocaleString() : "—"}</td>
-                      <td className="num cell-out">{t.type === "OUT" ? Number(t.amount).toLocaleString() : "—"}</td>
+                      <td>{t.project ? <span className="tag tag-project">{t.project.name}</span> : <span className="dim">-</span>}</td>
+                      <td className="num cell-in">{t.type === "IN" ? Number(t.amount).toLocaleString() : "-"}</td>
+                      <td className="num cell-out">{t.type === "OUT" ? Number(t.amount).toLocaleString() : "-"}</td>
                       <td className="num cell-balance">{t.runningBalance.toLocaleString()}</td>
-                      <td className="dim nowrap">{t.reference || "—"}</td>
+                      <td className="dim nowrap">{t.reference || "-"}</td>
                       <td className="right">
                         <button className="icon-btn" disabled={readOnly} onClick={() => startEdit(t)} title="Edit"><FiEdit2 size={12} /></button>
                         <button className="icon-btn icon-danger" disabled={readOnly} onClick={() => deleteTx(t.id)} title="Delete"><FiTrash2 size={12} /></button>
@@ -956,7 +1029,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
           <div className="toolbar">
             <div className="toolbar-title">
               <h3>Projects</h3>
-              <span>Per-project contributions and spend</span>
+              <span>Per project contributions and spend</span>
             </div>
             <button className="btn btn-primary" disabled={readOnly} onClick={() => setShowProjModal(true)}>
               <FiPlus size={13} /> New
@@ -1023,7 +1096,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
               {reportScope === "custom" && (
                 <>
                   <input type="date" className="input" value={reportStart} onChange={(e) => setReportStart(e.target.value)} />
-                  <span className="dim">–</span>
+                  <span className="dim">to</span>
                   <input type="date" className="input" value={reportEnd} onChange={(e) => setReportEnd(e.target.value)} />
                 </>
               )}
@@ -1051,9 +1124,18 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
               <div id="report-export" className="report-body">
                 {/* HEADER */}
                 <div className="rpt-head">
-                  <h2>ZUCA TREASURY FINANCIAL REPORT</h2>
-                  <p className="rpt-scope">{reportData.scopeLabel}</p>
-                  <p>Period: {new Date(reportData.startDate).toLocaleDateString()} – {new Date(reportData.endDate).toLocaleDateString()}</p>
+                  <div className="rpt-head-row">
+                    <img
+                      src="https://dcxuxitorpfujfbtyhhn.supabase.co/storage/v1/object/public/profiles/profile_c2dd6c54-4576-41b1-a85d-1af90d88254a_1777067617594.jpg"
+                      alt="ZUCA"
+                      className="rpt-head-logo"
+                    />
+                    <div className="rpt-head-text">
+                      <h2>ZUCA TREASURY FINANCIAL REPORT</h2>
+                      <p className="rpt-scope">{reportData.scopeLabel}</p>
+                    </div>
+                  </div>
+                  <p>Period: {new Date(reportData.startDate).toLocaleDateString()} to {new Date(reportData.endDate).toLocaleDateString()}</p>
                   <p className="dim">Generated {reportData.generatedOn}</p>
                 </div>
 
@@ -1063,7 +1145,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                   <div className="rpt-sum-income"><span>Income</span><strong>KES {reportData.totalIn.toLocaleString()}</strong></div>
                   <div className="rpt-sum-expense"><span>Expenses</span><strong>KES {reportData.totalOut.toLocaleString()}</strong></div>
                   <div className={reportData.netChange >= 0 ? "rpt-sum-income" : "rpt-sum-expense"}>
-                    <span>Net change</span><strong>{reportData.netChange >= 0 ? "+" : "−"}KES {Math.abs(reportData.netChange).toLocaleString()}</strong>
+                    <span>Net change</span><strong>{reportData.netChange >= 0 ? "+" : "-"}KES {Math.abs(reportData.netChange).toLocaleString()}</strong>
                   </div>
                   <div><span>Account Balance</span><strong>KES {Number(reportData.closingBalance || 0).toLocaleString()}</strong></div>
                 </div>
@@ -1075,9 +1157,9 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                     <p>
                       This financial report covers <strong>{narrative.period}</strong> for the{" "}
                       <strong>{narrative.scopeLabel}</strong>. The treasury recorded{" "}
-                      <strong>{narrative.transactionCount} {narrative.transactionCount === 1 ? "transaction" : "transactions"}</strong> during this period{" "}
+                      <strong>{narrative.transactionCount} {narrative.transactionCount === 1 ? "transaction" : "transactions"}</strong> during this period, bringing{" "}
                       <strong className="cell-in">KES {reportData.totalIn.toLocaleString()}</strong> in income and{" "}
-                      <strong className="cell-out">KES {reportData.totalOut.toLocaleString()}</strong> in expenses  producing a net{" "}
+                      <strong className="cell-out">KES {reportData.totalOut.toLocaleString()}</strong> in expenses, producing a net{" "}
                       <strong>{reportData.netChange >= 0 ? "surplus" : "deficit"}</strong> of{" "}
                       <strong>KES {Math.abs(reportData.netChange).toLocaleString()}</strong>. The semester opened at{" "}
                       <strong>KES {Number(reportData.openingBalance || 0).toLocaleString()}</strong> and closed at{" "}
@@ -1088,71 +1170,165 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                 )}
 
                 {/* WHERE MONEY CAME FROM */}
-                {narrative?.hasIncomes && (
+                {narrative?.projects?.some((p) => p.totalIn > 0) && (
                   <div className="rpt-section">
                     <h4><span className="dot dot-in" /> Where the money came from</h4>
                     <p className="rpt-lead">
-                      Account balance was  <strong>KES {Number(reportData.openingBalance || 0).toLocaleString()}</strong> hence the semester started; The treasury received <strong className="cell-in">KES {reportData.totalIn.toLocaleString()}</strong> across{" "}
-                      <strong>{narrative.incomeSentences.length} {narrative.incomeSentences.length === 1 ? "income category" : "income categories"}</strong>.
-                      {narrative.topIncome && (
-                        <> The single largest source was <strong>{narrative.topIncome.category}</strong>, contributing{" "}
-                          <strong>KES {narrative.topIncome.total.toLocaleString()}</strong>{" "}
-                          ({((narrative.topIncome.total / reportData.totalIn) * 100).toFixed(1)}% of all income).</>
-                      )}
+                      The treasury received <strong className="cell-in">KES {reportData.totalIn.toLocaleString()}</strong> across{" "}
+                      <strong>{narrative.projects.filter((p) => p.totalIn > 0).length} {narrative.projects.filter((p) => p.totalIn > 0).length === 1 ? "project account" : "project accounts"}</strong>.{" "}
+                      {narrative.projects.filter((p) => p.totalIn > 0).map((p, i, arr) => {
+                        const share = reportData.totalIn > 0 ? ((p.totalIn / reportData.totalIn) * 100).toFixed(1) : "0.0";
+                        const channels = p.inCats.length;
+                        return (
+                          <span key={i}>
+                            <strong>{p.name}</strong> brought in <strong>KES {p.totalIn.toLocaleString()}</strong>{" "}
+                            ({share}% of total income) across {channels} {channels === 1 ? "channel" : "channels"}
+                            {i < arr.length - 1 ? "; " : "."}
+                          </span>
+                        );
+                      })}
                     </p>
-                   <div className="rpt-groups">
-  {narrative.incomeSentences.map((g, i) => (
-    <div key={i} className="rpt-group">
-      <div className="rpt-group-summary">
-        <span className="dot dot-in" />
-        <span>{g.summary}</span>
-      </div>
-      <ul className="rpt-sublist">
-        {g.itemLines.map((line, j) => (
-          <li key={j}>{line}</li>
-        ))}
-      </ul>
-    </div>
-  ))}
-</div>
+                    <div className="rpt-groups">
+                      {narrative.projects.filter((p) => p.totalIn > 0).map((p, i) => (
+                        <div key={i} className="rpt-group">
+                          <div className="rpt-group-summary">
+                            <span className="dot dot-in" />
+                            <span>
+                              <strong>{p.name}</strong>, KES {p.totalIn.toLocaleString()}
+                              {reportData.totalIn > 0 && (
+                                <span className="dim small"> · {((p.totalIn / reportData.totalIn) * 100).toFixed(1)}% of income</span>
+                              )}
+                            </span>
+                          </div>
+                          <p className="rpt-lead" style={{ fontSize: 11.5, marginBottom: 8 }}>
+                            This project's income of <strong>KES {p.totalIn.toLocaleString()}</strong> came from{" "}
+                            {p.inCats.length} {p.inCats.length === 1 ? "source" : "sources"}:{" "}
+                            {p.inCats.map((g, j, arr) => (
+                              <span key={j}>
+                                {g.category} (KES {g.total.toLocaleString()} across {g.entries.length} {g.entries.length === 1 ? "entry" : "entries"})
+                                {j < arr.length - 1 ? ", " : "."}
+                              </span>
+                            ))}
+                          </p>
+                          {p.inCats.map((g, j) => (
+                            <div key={j} style={{ marginBottom: 8 }}>
+                              <div className="rpt-group-summary" style={{ fontWeight: 500, fontSize: 12, paddingLeft: 14 }}>
+                                <span className="dot dot-in" style={{ marginTop: 6 }} />
+                                <span>{g.category}, KES {g.total.toLocaleString()} ({g.entries.length} {g.entries.length === 1 ? "entry" : "entries"})</span>
+                              </div>
+                              <ul className="rpt-sublist">
+                                {g.entries.map((e, k) => (
+                                  <li key={k}>
+                                    {e.description}, KES {Number(e.amount).toLocaleString()}
+                                    {e.reference && <span className="dim small"> · ref {e.reference}</span>}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                          {p.net === 0 && (
+                            <p className="rpt-lead" style={{ fontSize: 11.5, marginTop: 4, fontStyle: "italic" }}>
+                              This project broke even. Every shilling received was spent.
+                            </p>
+                          )}
+                          {p.net > 0 && (
+                            <p className="rpt-lead" style={{ fontSize: 11.5, marginTop: 4, fontStyle: "italic" }}>
+                              This project ended the semester with a surplus of KES {p.net.toLocaleString()}.
+                            </p>
+                          )}
+                          {p.net < 0 && (
+                            <p className="rpt-lead" style={{ fontSize: 11.5, marginTop: 4, fontStyle: "italic" }}>
+                              This project ended the semester with a deficit of KES {Math.abs(p.net).toLocaleString()}.
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
                 {/* WHERE MONEY WENT */}
-                {narrative?.hasExpenses && (
+                {narrative?.projects?.some((p) => p.totalOut > 0) && (
                   <div className="rpt-section">
                     <h4><span className="dot dot-out" /> Where the money went</h4>
                     <p className="rpt-lead">
                       The treasury spent <strong className="cell-out">KES {reportData.totalOut.toLocaleString()}</strong> across{" "}
-                      <strong>{narrative.expenseSentences.length} {narrative.expenseSentences.length === 1 ? "expense category" : "expense categories"}</strong>.
-                      {narrative.topExpense && (
-                        <> The largest outlay was on <strong>{narrative.topExpense.category}</strong> —{" "}
-                          <strong>KES {narrative.topExpense.total.toLocaleString()}</strong>{" "}
-                          ({((narrative.topExpense.total / reportData.totalOut) * 100).toFixed(1)}% of all expenses).</>
-                      )}
+                      <strong>{narrative.projects.filter((p) => p.totalOut > 0).length} {narrative.projects.filter((p) => p.totalOut > 0).length === 1 ? "project account" : "project accounts"}</strong>.{" "}
+                      {narrative.projects.filter((p) => p.totalOut > 0).map((p, i, arr) => {
+                        const share = reportData.totalOut > 0 ? ((p.totalOut / reportData.totalOut) * 100).toFixed(1) : "0.0";
+                        const channels = p.outCats.length;
+                        return (
+                          <span key={i}>
+                            <strong>{p.name}</strong> accounted for <strong>KES {p.totalOut.toLocaleString()}</strong>{" "}
+                            ({share}% of total expenditure) across {channels} {channels === 1 ? "category" : "categories"}
+                            {i < arr.length - 1 ? "; " : "."}
+                          </span>
+                        );
+                      })}
                     </p>
                     <div className="rpt-groups">
-  {narrative.expenseSentences.map((g, i) => (
-    <div key={i} className="rpt-group">
-      <div className="rpt-group-summary">
-        <span className="dot dot-out" />
-        <span>{g.summary}</span>
-      </div>
-      <ul className="rpt-sublist">
-        {g.itemLines.map((line, j) => (
-          <li key={j}>{line}</li>
-        ))}
-      </ul>
-    </div>
-  ))}
-</div>
+                      {narrative.projects.filter((p) => p.totalOut > 0).map((p, i) => (
+                        <div key={i} className="rpt-group">
+                          <div className="rpt-group-summary">
+                            <span className="dot dot-out" />
+                            <span>
+                              <strong>{p.name}</strong>, KES {p.totalOut.toLocaleString()}
+                              {reportData.totalOut > 0 && (
+                                <span className="dim small"> · {((p.totalOut / reportData.totalOut) * 100).toFixed(1)}% of expenses</span>
+                              )}
+                            </span>
+                          </div>
+                          <p className="rpt-lead" style={{ fontSize: 11.5, marginBottom: 8 }}>
+                            This project's expenditure of <strong>KES {p.totalOut.toLocaleString()}</strong> was spent across{" "}
+                            {p.outCats.length} {p.outCats.length === 1 ? "category" : "categories"}:{" "}
+                            {p.outCats.map((g, j, arr) => (
+                              <span key={j}>
+                                {g.category} (KES {g.total.toLocaleString()} across {g.entries.length} {g.entries.length === 1 ? "item" : "items"})
+                                {j < arr.length - 1 ? ", " : "."}
+                              </span>
+                            ))}
+                          </p>
+                          {p.outCats.map((g, j) => (
+                            <div key={j} style={{ marginBottom: 8 }}>
+                              <div className="rpt-group-summary" style={{ fontWeight: 500, fontSize: 12, paddingLeft: 14 }}>
+                                <span className="dot dot-out" style={{ marginTop: 6 }} />
+                                <span>{g.category}, KES {g.total.toLocaleString()} ({g.entries.length} {g.entries.length === 1 ? "item" : "items"})</span>
+                              </div>
+                              <ul className="rpt-sublist">
+                                {g.entries.map((e, k) => (
+                                  <li key={k}>
+                                    {e.description}, KES {Number(e.amount).toLocaleString()}
+                                    {e.reference && <span className="dim small"> · ref {e.reference}</span>}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                          {p.net === 0 && (
+                            <p className="rpt-lead" style={{ fontSize: 11.5, marginTop: 4, fontStyle: "italic" }}>
+                              This project broke even. Every shilling received was spent.
+                            </p>
+                          )}
+                          {p.net > 0 && (
+                            <p className="rpt-lead" style={{ fontSize: 11.5, marginTop: 4, fontStyle: "italic" }}>
+                              This project ended the semester with a surplus of KES {p.net.toLocaleString()}.
+                            </p>
+                          )}
+                          {p.net < 0 && (
+                            <p className="rpt-lead" style={{ fontSize: 11.5, marginTop: 4, fontStyle: "italic" }}>
+                              This project ended the semester with a deficit of KES {Math.abs(p.net).toLocaleString()}.
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
                 {/* MONTH BY MONTH */}
                 {narrative?.hasMonths && (
                   <div className="rpt-section">
-                    <h4><span className="dot dot-neutral" /> Month-by-month flow</h4>
+                    <h4><span className="dot dot-neutral" /> Month by month flow</h4>
                     <ul className="rpt-list rpt-list-tight">
                       {narrative.monthLines.map((line, i) => (
                         <li key={i}><span className="dot dot-neutral" /><span>{line}.</span></li>
@@ -1161,41 +1337,51 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                   </div>
                 )}
 
-                {/* CATEGORY TABLES */}
+                {/* CATEGORY TOTALS across all projects */}
                 {(Object.keys(reportData.incomeByCategory).length > 0 || Object.keys(reportData.expenseByCategory).length > 0) && (
-                  <div className="rpt-breakdown">
-                    {Object.keys(reportData.incomeByCategory).length > 0 && (
-                      <div>
-                        <h4>Income by category</h4>
-                        {Object.entries(reportData.incomeByCategory)
-                          .sort((a, b) => b[1] - a[1])
-                          .map(([c, v]) => (
-                            <div className="rpt-row" key={c}>
-                              <span>{c}</span>
-                              <span>KES {v.toLocaleString()}
-                                {reportData.totalIn > 0 && <span className="dim small"> · {((v / reportData.totalIn) * 100).toFixed(1)}%</span>}
-                              </span>
-                            </div>
-                          ))}
-                        <div className="rpt-row rpt-total"><span>Total</span><span>KES {reportData.totalIn.toLocaleString()}</span></div>
-                      </div>
-                    )}
-                    {Object.keys(reportData.expenseByCategory).length > 0 && (
-                      <div>
-                        <h4>Expenses by category</h4>
-                        {Object.entries(reportData.expenseByCategory)
-                          .sort((a, b) => b[1] - a[1])
-                          .map(([c, v]) => (
-                            <div className="rpt-row" key={c}>
-                              <span>{c}</span>
-                              <span>KES {v.toLocaleString()}
-                                {reportData.totalOut > 0 && <span className="dim small"> · {((v / reportData.totalOut) * 100).toFixed(1)}%</span>}
-                              </span>
-                            </div>
-                          ))}
-                        <div className="rpt-row rpt-total"><span>Total</span><span>KES {reportData.totalOut.toLocaleString()}</span></div>
-                      </div>
-                    )}
+                  <div className="rpt-section">
+                    <h4><span className="dot dot-neutral" /> Category totals, all projects combined</h4>
+                    <p className="rpt-lead">
+                      A quick overview of every category across the whole period. Some categories
+                      combine money from more than one project. For example, <strong>Sponsors</strong> may
+                      appear here as one total even when some of it went to one project and some to another.
+                      See <em>Where the money came from</em> and <em>Where the money went</em> above for the
+                      project level split.
+                    </p>
+                    <div className="rpt-breakdown">
+                      {Object.keys(reportData.incomeByCategory).length > 0 && (
+                        <div>
+                          <h4>Income by category (all projects combined)</h4>
+                          {Object.entries(reportData.incomeByCategory)
+                            .sort((a, b) => b[1] - a[1])
+                            .map(([c, v]) => (
+                              <div className="rpt-row" key={c}>
+                                <span>{c}</span>
+                                <span>KES {v.toLocaleString()}
+                                  {reportData.totalIn > 0 && <span className="dim small"> · {((v / reportData.totalIn) * 100).toFixed(1)}%</span>}
+                                </span>
+                              </div>
+                            ))}
+                          <div className="rpt-row rpt-total"><span>Total</span><span>KES {reportData.totalIn.toLocaleString()}</span></div>
+                        </div>
+                      )}
+                      {Object.keys(reportData.expenseByCategory).length > 0 && (
+                        <div>
+                          <h4>Expenses by category (all projects combined)</h4>
+                          {Object.entries(reportData.expenseByCategory)
+                            .sort((a, b) => b[1] - a[1])
+                            .map(([c, v]) => (
+                              <div className="rpt-row" key={c}>
+                                <span>{c}</span>
+                                <span>KES {v.toLocaleString()}
+                                  {reportData.totalOut > 0 && <span className="dim small"> · {((v / reportData.totalOut) * 100).toFixed(1)}%</span>}
+                                </span>
+                              </div>
+                            ))}
+                          <div className="rpt-row rpt-total"><span>Total</span><span>KES {reportData.totalOut.toLocaleString()}</span></div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -1212,7 +1398,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                           {t.project?.name && <span className="dim small"> · {t.project.name}</span>}
                         </span>
                         <span className="dim small">{t.category}</span>
-                        <span className="rpt-tx-amt">{t.type === "IN" ? "+" : "−"} {Number(t.amount).toLocaleString()}</span>
+                        <span className="rpt-tx-amt">{t.type === "IN" ? "+" : "-"} {Number(t.amount).toLocaleString()}</span>
                       </div>
                     ))}
                   </div>
@@ -1220,7 +1406,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
 
                 {/* FOOTER */}
                 <div className="rpt-foot">
-                  <p>This is an auto-generated report from the ZUCA Portal Treasury System.</p>
+                  <p>This is an auto generated report from the ZUCA Portal Treasury System.</p>
                   <p>All amounts are in Kenyan Shillings (KES).</p>
                 </div>
               </div>
@@ -1238,7 +1424,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
         <section className="panel">
           <div className="toolbar">
             <div className="toolbar-title">
-              <h3>Activity & Audit</h3>
+              <h3>Activity and audit</h3>
               <span>Every change is permanently logged</span>
             </div>
           </div>
@@ -1268,7 +1454,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                     )}
                     {log.action === "UPDATE" && log.changedFields?.length > 0 && (
                       <span className="dim">
-                        {log.changedFields.map((c) => `${c.field}: ${c.oldValue} → ${c.newValue}`).join(" · ")}
+                        {log.changedFields.map((c) => `${c.field}: ${c.oldValue} -> ${c.newValue}`).join(" · ")}
                       </span>
                     )}
                     {log.action === "DELETE" && log.oldData && (
@@ -1288,7 +1474,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
           <div className="toolbar">
             <div className="input-group">
               <FiSearch size={13} className="input-ico" />
-              <input className="input" placeholder="Search members…" value={memberSearch} onChange={(e) => setMemberSearch(e.target.value)} />
+              <input className="input" placeholder="Search members" value={memberSearch} onChange={(e) => setMemberSearch(e.target.value)} />
             </div>
             <button className="btn btn-ghost" onClick={exportMembersXLSX}><FiDownload size={13} /> Export</button>
           </div>
@@ -1302,7 +1488,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
               {visibleMembers.map((m) => (
                 <div key={m.id} className="member-card">
                   <div className="member-name">{m.name}</div>
-                  <div className="dim small">{m.membershipNumber || "—"} · {m.jumuia}</div>
+                  <div className="dim small">{m.membershipNumber || "-"} · {m.jumuia}</div>
                   <div className="member-amounts">
                     <span className="cell-in">Paid {Number(m.total_paid || 0).toLocaleString()}</span>
                     <span className="cell-out">Pending {Number(m.total_pending || 0).toLocaleString()}</span>
@@ -1324,7 +1510,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                   {visibleMembers.map((m) => (
                     <tr key={m.id}>
                       <td className="cell-strong">{m.name}</td>
-                      <td className="dim">{m.membershipNumber || "—"}</td>
+                      <td className="dim">{m.membershipNumber || "-"}</td>
                       <td className="dim">{m.jumuia}</td>
                       <td className="num cell-in">{Number(m.total_paid || 0).toLocaleString()}</td>
                       <td className="num cell-out">{Number(m.total_pending || 0).toLocaleString()}</td>
@@ -1358,7 +1544,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                 inCats={IN_CATS} outCats={OUT_CATS} projects={projects}
               />
             ) : (
-                            <BulkForm
+              <BulkForm
                 type={bulkType} setType={switchBulkType}
                 rows={bulkRows} setRows={setBulkRows}
                 inCats={IN_CATS} outCats={OUT_CATS}
@@ -1440,7 +1626,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
                         <span className="dim nowrap">{new Date(t.date).toLocaleDateString()}</span>
                         <span>{t.description}</span>
                         <span className={t.type === "IN" ? "cell-in" : "cell-out"}>
-                          {t.type === "IN" ? "+" : "−"} {Number(t.amount).toLocaleString()}
+                          {t.type === "IN" ? "+" : "-"} {Number(t.amount).toLocaleString()}
                         </span>
                       </div>
                     ))
@@ -1465,7 +1651,7 @@ const expenseSentences = expenses.map(({ category, total, entries }) => {
             <p className="dim small">Reopening <strong>{selectedSemester?.title}</strong> unlocks the books. All actions are logged.</p>
             <div className="form">
               <label>Reason *</label>
-              <textarea className="input" rows={3} value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} placeholder="e.g. Missing expense from March" />
+              <textarea className="input" rows={3} value={reopenReason} onChange={(e) => setReopenReason(e.target.value)} placeholder="For example, missing expense from March" />
             </div>
             <div className="modal-foot">
               <button className="btn btn-ghost" onClick={() => setShowReopen(false)} disabled={reopening}>Cancel</button>
@@ -1555,7 +1741,7 @@ function MobileCards({ list, onEdit, onDelete, readOnly }) {
           </div>
           <div className="mcard-amounts">
             <span className={t.type === "IN" ? "cell-in" : "cell-out"}>
-              {t.type === "IN" ? "+" : "−"} {Number(t.amount).toLocaleString()}
+              {t.type === "IN" ? "+" : "-"} {Number(t.amount).toLocaleString()}
             </span>
             <span className="dim small">Bal {t.runningBalance.toLocaleString()}</span>
           </div>
@@ -1747,7 +1933,7 @@ const BASE_CSS = `
   .semester-item-title { font-weight: 600; color: var(--text); font-size: 12.5px; }
   .semester-item-dates { grid-column: 1 / -1; font-size: 11px; color: var(--text-dim); }
 
-  /* ---- kpis (NO background on icons) ---- */
+  /* ---- kpis ---- */
   .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
   .kpis-inline { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-bottom: 12px; }
   .kpi {
@@ -1992,6 +2178,11 @@ const BASE_CSS = `
   .rpt-head { text-align: center; padding-bottom: 14px; border-bottom: 2px solid var(--border); margin-bottom: 16px; }
   .rpt-head h2 { margin: 0 0 4px; font-size: 16px; font-weight: 700; letter-spacing: .2px; }
   .rpt-head p { margin: 2px 0; color: var(--text-dim); font-size: 12px; }
+    .rpt-head-row { display: flex; align-items: center; justify-content: center; gap: 18px; margin-bottom: 10px; }
+  .rpt-head-logo { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 2px solid var(--border); background: #fff; }
+  .rpt-head-text { text-align: left; }
+  .rpt-head-text h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: .2px; }
+  .rpt-head-text p { margin: 4px 0 0; font-size: 13px; }
   .rpt-scope { color: var(--accent) !important; font-weight: 600; font-size: 12.5px; text-transform: uppercase; letter-spacing: .5px; }
   .rpt-sum { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
   .rpt-sum > div { padding: 12px; background: #f8fafc; border-radius: 8px; text-align: center; }
@@ -2012,7 +2203,7 @@ const BASE_CSS = `
   .rpt-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
   .rpt-list li { display: flex; gap: 8px; font-size: 12px; line-height: 1.6; color: var(--text); padding-left: 2px; }
   .rpt-list li > span:last-child { flex: 1; }
-    .rpt-groups { display: flex; flex-direction: column; gap: 12px; }
+  .rpt-groups { display: flex; flex-direction: column; gap: 12px; }
   .rpt-group { padding: 8px 0; border-bottom: 1px solid var(--border-soft); }
   .rpt-group:last-child { border-bottom: none; padding-bottom: 0; }
   .rpt-group-summary {
@@ -2138,20 +2329,12 @@ const BASE_CSS = `
     .actions { width: 100%; }
     .actions .btn { flex: 1; justify-content: center; }
     .data-table { display: none; }
-    .report-body { padding: 14px; }
+    .table-wrap { display: none; }
     .rpt-sum { grid-template-columns: repeat(2, 1fr); }
-    .rpt-tx-row { grid-template-columns: 1fr auto; }
-    .rpt-tx-row > :nth-child(2), .rpt-tx-row > :nth-child(3) { grid-column: 1; }
-    .rpt-tx-amt { grid-column: 2; grid-row: 1; }
-    .form-row { grid-template-columns: 1fr; }
-    .bulk-row { grid-template-columns: 1fr 1fr; gap: 8px; }
-    .bulk-row .input:nth-child(2) { grid-column: 1 / -1; }
+    .rpt-breakdown { grid-template-columns: 1fr; }
+    .bulk-row { grid-template-columns: 1fr 1fr; }
     .bulk-row-secondary { grid-template-columns: 1fr; }
-    .modal { padding: 16px; }
-    .semester-menu { min-width: 0; width: min(92vw, 340px); }
-  }
-  @media (max-width: 480px) {
-    .actions .btn { flex: 1 1 100%; }
-    .seg { flex: 1 1 100%; text-align: center; }
+    .form-row { grid-template-columns: 1fr; }
+    .rpt-tx-row { grid-template-columns: 60px 1fr 70px 70px; gap: 4px; font-size: 10.5px; }
   }
 `;
