@@ -340,7 +340,9 @@ const Advertisements = () => {
     active: true,
     image: null,
   });
-  const [descMode, setDescMode] = useState("text"); // "text" | "html"
+   const [descMode, setDescMode] = useState("text"); // "text" | "html"
+  const [generatingHtml, setGeneratingHtml] = useState(false);
+  const [aiInstruction, setAiInstruction] = useState("");
   const [dirty, setDirty] = useState(false);
   const [initialSnapshot, setInitialSnapshot] = useState(null);
   const draftRestoredRef = useRef(false);
@@ -535,6 +537,7 @@ const Advertisements = () => {
   };
   setForm(empty);
   setDescMode("text");
+  setAiInstruction("");
   setInitialSnapshot(snapshotForm(empty, "text"));
   setDirty(false);
   setError("");
@@ -555,12 +558,65 @@ const Advertisements = () => {
   };
   const mode = isHtmlContent(ad.description) ? "html" : "text";
   setForm(data);
-  setDescMode(mode);
+    setDescMode(mode);
+  setAiInstruction("");
   setInitialSnapshot(snapshotForm(data, mode));
   setDirty(false);
   setError("");
   setShowModal(true);
 };
+
+
+  /* ---------------- AI GENERATE HTML FROM IMAGE ---------------- */
+  const generateHtmlFromImage = async () => {
+    const file = form.image;
+    const existingUrl = editingAd?.image;
+
+    if (!file && !existingUrl) {
+      flashError("Upload an advertisement image first.");
+      return;
+    }
+
+    if (
+      form.description &&
+      form.description.trim() &&
+      !window.confirm("Replace the current description with AI-generated HTML?")
+    ) {
+      return;
+    }
+
+    setGeneratingHtml(true);
+    try {
+      const fd = new FormData();
+      if (file) {
+        fd.append("image", file);
+      } else {
+        const blob = await (await fetch(existingUrl)).blob();
+        fd.append("image", blob, "ad.jpg");
+      }
+      if (aiInstruction.trim()) {
+        fd.append("instruction", aiInstruction.trim());
+      }
+
+      const resp = await api.post("/api/ai/generate-ad-html", fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 60000,
+      });
+
+      const html = resp.data?.html || "";
+      if (!html) throw new Error("AI returned empty HTML");
+
+      setForm((prev) => ({ ...prev, description: html }));
+      setDescMode("html");
+      setDirty(true);
+      flashSuccess("HTML generated. Check the preview, then save.");
+    } catch (err) {
+      console.error("AI generate error:", err);
+      flashError(err.response?.data?.error || "AI could not generate HTML.");
+    } finally {
+      setGeneratingHtml(false);
+    }
+  };
 
   /* ---------------- SAFE CLOSE ---------------- */
   const safeClose = useCallback(() => {
@@ -1066,26 +1122,59 @@ const Advertisements = () => {
               <div className="ads-field ads-desc-field">
                 <div className="ads-desc-head">
                   <label>Description</label>
-                  <div className="ads-mode-switch">
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <div className="ads-mode-switch">
+                      <button
+                        type="button"
+                        className={descMode === "text" ? "active" : ""}
+                        onClick={() => {
+                          setDescMode("text");
+                          setDirty(true);
+                        }}
+                      >
+                        Plain text
+                      </button>
+                      <button
+                        type="button"
+                        className={descMode === "html" ? "active" : ""}
+                        onClick={() => {
+                          setDescMode("html");
+                          setDirty(true);
+                        }}
+                      >
+                        HTML
+                      </button>
+                    </div>
+
+                    <input
+                      type="text"
+                      className="ads-ai-instruction"
+                      placeholder="Optional: tell the AI how to style it…"
+                      value={aiInstruction}
+                      onChange={(e) => setAiInstruction(e.target.value)}
+                      disabled={generatingHtml}
+                    />
+
                     <button
                       type="button"
-                      className={descMode === "text" ? "active" : ""}
-                      onClick={() => {
-                        setDescMode("text");
-                        setDirty(true);
-                      }}
+                      className="ads-ai-btn"
+                      onClick={generateHtmlFromImage}
+                      disabled={generatingHtml || (!form.image && !editingAd?.image)}
+                      title={
+                        !form.image && !editingAd?.image
+                          ? "Upload an image first"
+                          : "Generate HTML from the uploaded image"
+                      }
                     >
-                      Plain text
-                    </button>
-                    <button
-                      type="button"
-                      className={descMode === "html" ? "active" : ""}
-                      onClick={() => {
-                        setDescMode("html");
-                        setDirty(true);
-                      }}
-                    >
-                      HTML
+                      {generatingHtml ? (
+                        <>
+                          <FiRefreshCw size={12} className="ads-spin" /> Generating…
+                        </>
+                      ) : (
+                        <>
+                          <FiImage size={12} /> Generate HTML from image
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -1696,6 +1785,28 @@ const baseCSS = `
   .ads-mode-switch button.active {
     background: #0f0f0f; color: #ffffff;
   }
+
+    .ads-ai-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 11px; border-radius: 8px;
+    border: 1px solid #0f0f0f; background: #0f0f0f; color: #fff;
+    font-size: 11.5px; font-weight: 700; cursor: pointer;
+    font-family: inherit; white-space: nowrap;
+    transition: background 0.15s ease;
+  }
+  .ads-ai-btn:hover:not(:disabled) { background: #262626; }
+  .ads-ai-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .ads-ai-instruction {
+    flex: 1; min-width: 200px;
+    padding: 6px 10px;
+    border: 1px solid #e5e5e5; border-radius: 8px;
+    font-size: 12px; font-family: inherit;
+    background: #fff; color: #171717;
+    outline: none; transition: border-color 0.15s ease;
+  }
+  .ads-ai-instruction:focus { border-color: #0f0f0f; }
+  .ads-ai-instruction:disabled { opacity: 0.6; cursor: not-allowed; }
 
   .ads-mono {
     font-family: 'SF Mono', Menlo, Consolas, monospace !important;
