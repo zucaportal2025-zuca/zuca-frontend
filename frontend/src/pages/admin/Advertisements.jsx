@@ -1172,7 +1172,7 @@ const Advertisements = () => {
                         </>
                       ) : (
                         <>
-                          <FiImage size={12} /> Generate HTML from image
+                          <FiImage size={12} /> LET <i>ZUCA AI</i> DO IT
                         </>
                       )}
                     </button>
