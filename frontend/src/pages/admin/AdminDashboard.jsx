@@ -19,6 +19,7 @@ import {
 import { GiPrayer } from "react-icons/gi";
 import { RiAdminLine } from "react-icons/ri";
 import BASE_URL from "../../api";
+import DOMPurify from "dompurify";
 
 /* ---------------- helpers ---------------- */
 const money = (n) => `KES ${(n || 0).toLocaleString()}`;
@@ -63,6 +64,32 @@ ChartJS.register(
   CategoryScale, LinearScale, PointElement, LineElement,
   BarElement, ArcElement, Title, Tooltip, Legend, Filler
 );
+
+const AdDescription = ({ description }) => {
+  if (!description) return <p>No description provided.</p>;
+
+  const cleaned = String(description)
+    .replace(/```html/gi, "")
+    .replace(/```/g, "")
+    .replace(/\\</g, "<")
+    .replace(/\\>/g, ">")
+    .replace(/\\:/g, ":")
+    .replace(/\\@/g, "@")
+    .trim();
+
+  const hasHTML = /<\/?[a-z][\s\S]*>/i.test(cleaned);
+
+  if (hasHTML) {
+    return (
+      <div
+        className="ad-ad-description"
+        dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(cleaned) }}
+      />
+    );
+  }
+
+  return <p>{cleaned}</p>;
+};
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
@@ -538,7 +565,7 @@ export default function AdminDashboard() {
                     <span className="ad-status-pill active">Active</span>
                   </div>
                   <h2>{activeAd.title || "Untitled"}</h2>
-                  <p>{activeAd.description || "No description provided."}</p>
+                  <AdDescription description={activeAd.description} />
                   <div className="ad-ad-meta">
                     <span><FiCalendar size={11} /> Starts: {activeAd.startDate
                       ? new Date(activeAd.startDate).toLocaleDateString() : "N/A"}</span>
@@ -1149,6 +1176,34 @@ function AdminStyles() {
     .ad-ad-body p{
       font-size:13px;color:var(--mut);line-height:1.55;white-space:pre-line;
     }
+    .ad-ad-description{
+      font-size:13px;color:#475569;line-height:1.55;
+      overflow-wrap:anywhere;max-width:100%;
+    }
+    .ad-ad-description p{margin:0 0 8px 0;white-space:normal}
+    .ad-ad-description h1,
+    .ad-ad-description h2,
+    .ad-ad-description h3,
+    .ad-ad-description h4{
+      margin:0 0 8px 0;font-weight:800;color:#0f172a;line-height:1.25;
+    }
+    .ad-ad-description h1{font-size:17px}
+    .ad-ad-description h2{font-size:15.5px}
+    .ad-ad-description h3{font-size:14px}
+    .ad-ad-description ul,
+    .ad-ad-description ol{margin:0 0 8px 0;padding-left:20px}
+    .ad-ad-description li{margin-bottom:3px}
+    .ad-ad-description table{
+      width:100%;border-collapse:collapse;margin:0 0 10px 0;font-size:12px;
+    }
+    .ad-ad-description th,
+    .ad-ad-description td{
+      border:1px solid var(--ln);padding:6px 8px;text-align:left;vertical-align:top;
+    }
+    .ad-ad-description th{background:#f8fafc;font-weight:700}
+    .ad-ad-description a{color:#2563eb;text-decoration:underline}
+    .ad-ad-description img{max-width:100%;height:auto;border-radius:8px}
+    .ad-ad-description *{max-width:100%}
     .ad-ad-meta{
       display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:#64748b;
     }
