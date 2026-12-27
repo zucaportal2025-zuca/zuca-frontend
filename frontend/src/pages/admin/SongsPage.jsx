@@ -15,6 +15,7 @@ import io from "socket.io-client";
 import backgroundImg from "../../assets/background.png";
 import BASE_URL from "../../api";
 import BookletModal from "../../components/BookletModal";
+import { generateBookletPDFBlob } from "../../components/BookletModal";
 import { FaFilePdf } from "react-icons/fa";
 import CoverPickerModal from "../../components/CoverPickerModal";
 
@@ -561,21 +562,68 @@ export default function SongsPage() {
     };
 
     try {
+      let programId;
       if (editingId) {
         await axios.put(`${BASE_URL}/api/admin/mass-programs/${editingId}`, payload, { headers });
+        programId = editingId;
         showNotification("Program updated successfully", "success");
       } else {
-        await axios.post(`${BASE_URL}/api/admin/mass-programs`, payload, { headers });
+        const res = await axios.post(`${BASE_URL}/api/admin/mass-programs`, payload, { headers });
+        programId = res.data?.id || res.data?.program?.id;
         showNotification("Program created successfully", "success");
       }
+
+      // 🔥 Close the form immediately — admin can continue
       fetchPrograms();
       handleCancel();
       setIsFormOpen(false);
+      setIsSaving(false);
+
+      // 🔄 PDF generation happens in the BACKGROUND — not awaited
+      generateBookletInBackground(programId, headers);
+
     } catch (err) {
       console.error("Save Error:", err);
       setFormError(err.response?.data?.error || "Failed to save program");
-    } finally {
       setIsSaving(false);
+    }
+  };
+
+
+    /* =========================================================
+     BACKGROUND: generate + upload booklet PDF.
+     Admin doesn't wait — form is already closed.
+  ========================================================= */
+  const generateBookletInBackground = async (programId, headers) => {
+    try {
+      console.log("[booklet] Starting background PDF generation for", programId);
+
+      const bookletRes = await axios.get(
+        `${BASE_URL}/api/mass-programs/${programId}/booklet-data`,
+        { headers }
+      );
+
+      const pdfBlob = await generateBookletPDFBlob(bookletRes.data);
+
+      await axios.post(
+        `${BASE_URL}/api/mass-programs/${programId}/booklet-pdf`,
+        pdfBlob,
+        {
+          headers: {
+            ...headers,
+            "Content-Type": "application/pdf",
+          },
+        }
+      );
+
+      console.log("[booklet] Background PDF uploaded for", programId);
+      showNotification("Booklet PDF ready ✅", "success");
+    } catch (pdfErr) {
+      console.error("[booklet] background generation failed:", pdfErr);
+      showNotification(
+        "Booklet PDF failed. Edit the program and save again to retry.",
+        "error"
+      );
     }
   };
 
