@@ -33,6 +33,79 @@ const MAX_LINES = {
 
 const MM_TO_PX = 3.7795;
 
+/**
+ * Loads the cover image and converts it to a self-contained data URL.
+ * This removes the timing problem during export and ensures the PDF/Word/print
+ * document does not depend on the image still being available at export time.
+ * Remote image hosts must allow CORS for canvas export.
+ */
+const prepareCoverImage = async (source) => {
+  if (!source || typeof source !== "string") {
+    throw new Error("The booklet cover image URL is missing.");
+  }
+
+  if (source.startsWith("data:image/")) return source;
+
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.decoding = "async";
+
+  await new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(
+      () => reject(new Error("The cover image took too long to load.")),
+      20000
+    );
+    image.onload = () => {
+      window.clearTimeout(timeout);
+      resolve();
+    };
+    image.onerror = () => {
+      window.clearTimeout(timeout);
+      reject(
+        new Error(
+          "The cover image could not be loaded. Check that the image URL is valid and that its server allows CORS."
+        )
+      );
+    };
+    image.src = source;
+  });
+
+  if (typeof image.decode === "function") {
+    try { await image.decode(); } catch (_) { /* onload already confirmed it */ }
+  }
+
+  if (!image.naturalWidth || !image.naturalHeight) {
+    throw new Error("The cover image loaded without valid dimensions.");
+  }
+
+  // Downscale very large covers before embedding. 1800px is sufficient for
+  // high-quality A4 output at the faster 1.5x canvas capture scale.
+  const maxDimension = 1800;
+  const resizeRatio = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * resizeRatio));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * resizeRatio));
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) throw new Error("Could not prepare the cover image for export.");
+
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  try {
+    return canvas.toDataURL("image/jpeg", 0.90);
+  } catch (error) {
+    throw new Error(
+      "The cover image is hosted on a server that blocks canvas export (CORS). Host it on the same backend/domain or enable Access-Control-Allow-Origin for your website."
+    );
+  }
+};
+
+const safeFilePart = (value) =>
+  String(value || "")
+    .replace(/[\\/?%*:|"<>]/g, "-")
+    .replace(/[\r\n]+/g, " ")
+    .trim() || "Mass";
+
 // Helper function to determine if a color is light
 const isLightColor = (hex) => {
   if (!hex || typeof hex !== "string") return false;
@@ -467,6 +540,11 @@ const BookletModal = ({ program, onClose }) => {
   const [error, setError] = useState(false);
   const [bookletData, setBookletData] = useState(null);
   const [busy, setBusy] = useState(null); // null | "pdf" | "word" | "print"
+  const [busyProgress, setBusyProgress] = useState({ percent: 0, message: "Preparing…" });
+
+  const updateProgress = (percent, message) => {
+    setBusyProgress({ percent: Math.max(0, Math.min(100, Math.round(percent))), message });
+  };
 
   const [paperSize, setPaperSize] = useState("A4");
   const [columns, setColumns] = useState(2);
@@ -848,31 +926,49 @@ const BookletModal = ({ program, onClose }) => {
   const generatePDF = async () => {
     if (!bookletData || busy) return;
     setBusy("pdf");
+    updateProgress(2, "Preparing cover image…");
 
-    const activeCover = bookletData.program?.coverImageUrl || coverImage;
-    const css = buildPageCSS(paperSize, columns, activeCover, bookletData.program?.coverTextColor || "#FFD700");
-    const container = document.createElement("div");
-    container.style.cssText = `
-      position: fixed;
-      left: -10000px;
-      top: 0;
-      width: ${PAPER[paperSize].w}mm;
-      background: #fff;
-      pointer-events: none;
-      z-index: -1;
-    `;
-    container.innerHTML = `<style>${css}</style>${buildFullDocument()}`;
-    document.body.appendChild(container);
-
+    let container = null;
     try {
-      const pageEls = Array.from(
-        container.querySelectorAll(".bk-cover, .bk-page")
+      const originalCover = bookletData.program?.coverImageUrl || coverImage;
+      const embeddedCover = await prepareCoverImage(originalCover);
+      updateProgress(8, "Setting up pages…");
+      const css = buildPageCSS(
+        paperSize,
+        columns,
+        embeddedCover,
+        bookletData.program?.coverTextColor || "#FFD700"
       );
+
+      // Keep the export DOM rendered (not display:none/visibility:hidden),
+      // but move it outside the visible viewport so html2canvas can capture it.
+      container = document.createElement("div");
+      container.style.cssText = `
+        position: fixed;
+        left: -20000px;
+        top: 0;
+        width: ${PAPER[paperSize].w}mm;
+        background: #fff;
+        pointer-events: none;
+        z-index: 1;
+        opacity: 1;
+      `;
+      container.innerHTML = `<style>${css}</style>${buildFullDocument()}`;
+      document.body.appendChild(container);
+
+      if (document.fonts?.ready) await document.fonts.ready;
+      updateProgress(10, "Preparing PDF document…");
+
+      const coverElement = container.querySelector(".bk-cover");
+      if (!coverElement) throw new Error("The booklet cover could not be created.");
+      coverElement.style.backgroundImage = `url("${embeddedCover}")`;
+
+      const pageEls = Array.from(container.querySelectorAll(".bk-cover, .bk-page"));
+      if (!pageEls.length) throw new Error("There are no booklet pages to export.");
 
       const pdfW = PAPER[paperSize].w;
       const pdfH = PAPER[paperSize].h;
       const orientation = pdfW > pdfH ? "landscape" : "portrait";
-
       const pdf = new jsPDF({
         orientation,
         unit: "mm",
@@ -882,40 +978,68 @@ const BookletModal = ({ program, onClose }) => {
 
       for (let i = 0; i < pageEls.length; i++) {
         const el = pageEls[i];
+        updateProgress(10 + (i / pageEls.length) * 85, `Rendering page ${i + 1} of ${pageEls.length}…`);
         const canvas = await html2canvas(el, {
-          scale: 2,
+          scale: 1.5,
           backgroundColor: "#ffffff",
           logging: false,
           useCORS: true,
-          windowWidth: el.scrollWidth,
-          windowHeight: el.scrollHeight,
+          allowTaint: false,
+          imageTimeout: 20000,
+          windowWidth: Math.max(el.scrollWidth, el.offsetWidth),
+          windowHeight: Math.max(el.scrollHeight, el.offsetHeight),
+          onclone: (clonedDocument) => {
+            const clonedCover = clonedDocument.querySelector(".bk-cover");
+            if (clonedCover) {
+              clonedCover.style.backgroundImage = `url("${embeddedCover}")`;
+              clonedCover.style.backgroundSize = "cover";
+              clonedCover.style.backgroundPosition = "center";
+              clonedCover.style.backgroundRepeat = "no-repeat";
+            }
+          },
         });
-        const imgData = canvas.toDataURL("image/jpeg", 0.92);
 
+        if (!canvas.width || !canvas.height) {
+          throw new Error(`Page ${i + 1} rendered as an empty image.`);
+        }
+
+        const imgData = canvas.toDataURL("image/jpeg", 0.90);
         if (i > 0) pdf.addPage([pdfW, pdfH], orientation);
         pdf.addImage(imgData, "JPEG", 0, 0, pdfW, pdfH, undefined, "FAST");
+        updateProgress(10 + ((i + 1) / pageEls.length) * 85, `Rendered page ${i + 1} of ${pageEls.length}`);
       }
 
-      const venueName = bookletData.program?.venue || "Mass";
-      const dateStr = bookletData.program?.formattedDate || bookletData.program?.date || "";
-      const safeVenue = venueName.replace(/[/\\?%*:|"<>]/g, '-');
-      pdf.save(`${safeVenue} PROG BOOKLET ${dateStr}.${paperSize}.pdf`);
+      updateProgress(98, "Saving PDF…");
+      const venueName = safeFilePart(bookletData.program?.venue || "Mass");
+      const dateStr = safeFilePart(
+        bookletData.program?.formattedDate || bookletData.program?.date || ""
+      );
+      pdf.save(`${venueName} PROG BOOKLET ${dateStr}.${paperSize}.pdf`);
+      updateProgress(100, "Download started");
     } catch (err) {
       console.error("PDF generation failed:", err);
-      alert("Could not generate PDF. Please try again.");
+      alert(err?.message || "Could not generate PDF. Please try again.");
     } finally {
-      document.body.removeChild(container);
-      setBusy(null);
+      if (container?.parentNode) container.parentNode.removeChild(container);
+      window.setTimeout(() => setBusy(null), 450);
     }
   };
 
-  const downloadWord = () => {
+  const downloadWord = async () => {
     if (!bookletData || busy) return;
     setBusy("word");
+    updateProgress(5, "Preparing cover image…");
 
     try {
-      const activeCover = bookletData.program?.coverImageUrl || coverImage;
-      const css = buildPageCSS(paperSize, columns, activeCover, bookletData.program?.coverTextColor || "#FFD700");
+      const originalCover = bookletData.program?.coverImageUrl || coverImage;
+      const embeddedCover = await prepareCoverImage(originalCover);
+      updateProgress(55, "Building Word document…");
+      const css = buildPageCSS(
+        paperSize,
+        columns,
+        embeddedCover,
+        bookletData.program?.coverTextColor || "#FFD700"
+      );
       const html = `<!DOCTYPE html>
         <html xmlns:o="urn:schemas-microsoft-com:office:office"
               xmlns:w="urn:schemas-microsoft-com:office:word"
@@ -926,41 +1050,52 @@ const BookletModal = ({ program, onClose }) => {
           <title>Mass Program - ${bookletData.program?.formattedDate || "Mass"}</title>
           <style>${css}</style>
         </head>
-        <body>
-          ${buildFullDocument()}
-        </body>
+        <body>${buildFullDocument()}</body>
         </html>`;
       const blob = new Blob([html], { type: "application/msword;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      const venueName = bookletData.program?.venue || "Mass";
-      const dateStr = bookletData.program?.formattedDate || bookletData.program?.date || "";
-      const safeVenue = venueName.replace(/[/\\?%*:|"<>]/g, '-');
-      a.download = `${safeVenue} PROG BOOKLET ${dateStr}.${paperSize}.doc`;
+      const venueName = safeFilePart(bookletData.program?.venue || "Mass");
+      const dateStr = safeFilePart(
+        bookletData.program?.formattedDate || bookletData.program?.date || ""
+      );
+      a.download = `${venueName} PROG BOOKLET ${dateStr}.${paperSize}.doc`;
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      a.remove();
+      updateProgress(100, "Download started");
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch (err) {
       console.error("Word export failed:", err);
-      alert("Could not generate Word document.");
+      alert(err?.message || "Could not generate Word document.");
     } finally {
-      setTimeout(() => setBusy(null), 500);
+      window.setTimeout(() => setBusy(null), 450);
     }
   };
 
-  const printFromModal = () => {
+  const printFromModal = async () => {
     if (!bookletData || busy) return;
-    setBusy("print");
 
+    // Open synchronously while still inside the click handler to avoid popup blocking.
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      alert("Please allow popups for this site, then try printing again.");
+      return;
+    }
+
+    setBusy("print");
+    updateProgress(5, "Preparing cover image…");
     try {
-      const printWindow = window.open("", "_blank");
-      if (!printWindow) {
-        alert("Please allow popups for this site");
-        setBusy(null);
-        return;
-      }
-      const activeCover = bookletData.program?.coverImageUrl || coverImage;
-      const css = buildPageCSS(paperSize, columns, activeCover, bookletData.program?.coverTextColor || "#FFD700");
+      const originalCover = bookletData.program?.coverImageUrl || coverImage;
+      const embeddedCover = await prepareCoverImage(originalCover);
+      updateProgress(55, "Preparing print document…");
+      const css = buildPageCSS(
+        paperSize,
+        columns,
+        embeddedCover,
+        bookletData.program?.coverTextColor || "#FFD700"
+      );
       const html = `<!DOCTYPE html>
         <html>
         <head>
@@ -968,17 +1103,34 @@ const BookletModal = ({ program, onClose }) => {
           <title>Mass Program - ${bookletData.program?.formattedDate || "Mass"}</title>
           <style>${css}</style>
         </head>
-        <body>
-          ${buildFullDocument()}
-        </body>
+        <body>${buildFullDocument()}</body>
         </html>`;
+
+      printWindow.document.open();
       printWindow.document.write(html);
       printWindow.document.close();
-      setTimeout(() => printWindow.print(), 400);
+
+      await new Promise((resolve) => {
+        const finish = () => resolve();
+        if (printWindow.document.readyState === "complete") {
+          finish();
+        } else {
+          printWindow.addEventListener("load", finish, { once: true });
+          window.setTimeout(finish, 5000);
+        }
+      });
+      if (printWindow.document.fonts?.ready) {
+        await printWindow.document.fonts.ready;
+      }
+      updateProgress(100, "Ready to print");
+      printWindow.focus();
+      printWindow.print();
     } catch (err) {
       console.error("Print failed:", err);
+      printWindow.close();
+      alert(err?.message || "Could not prepare the booklet for printing.");
     } finally {
-      setTimeout(() => setBusy(null), 600);
+      window.setTimeout(() => setBusy(null), 450);
     }
   };
 
@@ -1186,11 +1338,13 @@ const BookletModal = ({ program, onClose }) => {
                   {busy === "word" && "Making your Word document"}
                   {busy === "print" && "Opening print dialog"}
                 </div>
-                <div className="booklet-busy-sub">
-                  {busy === "pdf" && "Rendering pages… this can take a few seconds"}
-                  {busy === "word" && "Packaging your booklet…"}
-                  {busy === "print" && "Sending to your printer…"}
+                <div className="booklet-progress-row">
+                  <div className="booklet-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={busyProgress.percent}>
+                    <div className="booklet-progress-fill" style={{ width: `${busyProgress.percent}%` }} />
+                  </div>
+                  <strong className="booklet-progress-percent">{busyProgress.percent}%</strong>
                 </div>
+                <div className="booklet-busy-sub">{busyProgress.message}</div>
               </div>
             </div>
           )}
@@ -1522,6 +1676,35 @@ const BookletModal = ({ program, onClose }) => {
           color: #64748b;
           font-weight: 500;
           line-height: 1.5;
+        }
+
+        .booklet-progress-row {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          margin-top: 4px;
+        }
+        .booklet-progress-track {
+          flex: 1;
+          height: 9px;
+          overflow: hidden;
+          border-radius: 999px;
+          background: #e2e8f0;
+          box-shadow: inset 0 1px 2px rgba(15,23,42,.08);
+        }
+        .booklet-progress-fill {
+          height: 100%;
+          border-radius: inherit;
+          background: linear-gradient(90deg, #2563eb, #0d9488);
+          transition: width .18s ease;
+        }
+        .booklet-progress-percent {
+          min-width: 42px;
+          color: #0f172a;
+          font-size: 14px;
+          font-variant-numeric: tabular-nums;
+          text-align: right;
         }
 
         /* ---------- mobile ---------- */

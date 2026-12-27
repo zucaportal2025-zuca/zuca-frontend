@@ -48,7 +48,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'https://zuca-backend-iw9p.onrender.com',
+        target: 'https://backend.zetechcatholicaction.com',
         changeOrigin: true,
         secure: true,
       }
