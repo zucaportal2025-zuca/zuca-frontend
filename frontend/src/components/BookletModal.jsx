@@ -535,7 +535,7 @@ const buildPageCSS = (paperSize, columns, bgImage, coverBoxColor = "#FFD700") =>
 /* =========================================================
    MODAL
 ========================================================= */
-const BookletModal = ({ program, onClose }) => {
+const BookletModal = ({ program, onClose, printMode = false }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [bookletData, setBookletData] = useState(null);
@@ -1144,6 +1144,49 @@ const BookletModal = ({ program, onClose }) => {
      RENDER
   ========================================================= */
   if (!loading && !bookletData && !error) return null;
+
+    /* =========================================================
+     PRINT MODE — used by the backend (Puppeteer) to render
+     the booklet to PDF. Renders only the pages, no modal chrome.
+     Normal modal path (printMode=false) is untouched.
+  ========================================================= */
+  useEffect(() => {
+    if (printMode && bookletData) {
+      const id = requestAnimationFrame(() => {
+        document.documentElement.setAttribute("data-booklet-ready", "true");
+      });
+      return () => {
+        cancelAnimationFrame(id);
+        document.documentElement.removeAttribute("data-booklet-ready");
+      };
+    }
+  }, [printMode, bookletData]);
+
+  if (printMode) {
+    if (error) {
+      return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Could not load booklet.</div>;
+    }
+    if (!bookletData) {
+      return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Loading…</div>;
+    }
+
+    const bgImage = bookletData.program?.coverImageUrl || coverImage;
+    const coverColor = bookletData.program?.coverTextColor || "#FFD700";
+
+    return (
+      <>
+        <style>{buildPageCSS(paperSize, columns, bgImage, coverColor)}</style>
+        <style>{`
+          html, body { margin: 0; padding: 0; background: #fff; }
+          .print-root { display: block; }
+        `}</style>
+        <div
+          className="print-root"
+          dangerouslySetInnerHTML={{ __html: buildFullDocument() }}
+        />
+      </>
+    );
+  }
 
   return createPortal(
     <>

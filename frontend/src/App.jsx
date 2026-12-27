@@ -42,6 +42,7 @@ const UserManual = lazy(() => import("./pages/UserManual"));
 const PaymentPage = lazy(() => import("./pages/PaymentPage"));
 const PaymentSuccess = lazy(() => import("./pages/PaymentSuccess"));
 const LinkCheckin = lazy(() => import("./components/admin/attendance/LinkCheckin"));
+const BookletPrintPage = lazy(() => import("./pages/BookletPrintPage"));
 const ScanPage = lazy(() => import("./pages/ScanPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const ProfileSettings = lazy(() => import("./pages/ProfileSettings"));
@@ -763,6 +764,8 @@ function AppContent() {
           <Route path="/pay/campaign/:campaignId" element={<PaymentPage />} />
           <Route path="/attendance/link/:token" element={<LinkCheckin />} />
           <Route path="/scan/:token" element={<ScanPage />} />
+          {/* ================= BOOKLET PRINT VIEW (used by WhatsApp bot / Puppeteer) ================= */}
+<Route path="/booklet/:massId/print" element={<BookletPrintPage />} />
        
 
 
