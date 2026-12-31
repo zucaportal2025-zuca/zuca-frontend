@@ -91,10 +91,17 @@ const prepareCoverImage = async (source) => {
     return canvas.toDataURL("image/jpeg", 0.90);
   } catch (error) {
     throw new Error(
-      "The cover image is hosted on a server that blocks canvas export (CORS). Host it on the same backend/domain or enable Access-Control-Allow-Origin for your website."
+      "The cover image could not be exported. Make sure the backend cover-proxy route (/api/mass-programs/:id/cover) is deployed, or enable CORS on the image host."
     );
   }
 };
+
+// Resolve the cover URL to our same-origin proxy so html2canvas/toDataURL works.
+export function resolveCoverUrl(bookletData) {
+  const id = bookletData?.program?.id;
+  if (!id) return bookletData?.program?.coverImageUrl || coverImage;
+  return `${BASE_URL}/api/mass-programs/${id}/cover`;
+}
 
 const safeFilePart = (value) =>
   String(value || "")
@@ -775,8 +782,8 @@ export async function generateBookletPDFBlob(bookletData, options = {}) {
   const paperSize = options.paperSize || "A4";
   const columns = options.columns || 2;
 
-  const originalCover = bookletData.program?.coverImageUrl || coverImage;
-  const embeddedCover = await prepareCoverImage(originalCover);
+  const originalCover = resolveCoverUrl(bookletData);
+    const embeddedCover = await prepareCoverImage(originalCover);
 
   const css = buildPageCSS(
     paperSize,
@@ -893,7 +900,13 @@ const BookletModal = ({ program, onClose, printMode = false }) => {
           `${BASE_URL}/api/mass-programs/${program.id}/booklet-data`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
-        if (!cancelled) setBookletData(res.data);
+                if (!cancelled) {
+          const data = res.data;
+          if (data?.program?.coverImageUrl) {
+            data.program.coverImageUrl = resolveCoverUrl(data);
+          }
+          setBookletData(data);
+        }
       } catch (err) {
         console.error("Failed to load booklet:", err);
         if (!cancelled) setError(true);
@@ -973,7 +986,7 @@ const BookletModal = ({ program, onClose, printMode = false }) => {
 
     let container = null;
     try {
-      const originalCover = bookletData.program?.coverImageUrl || coverImage;
+      const originalCover = resolveCoverUrl(bookletData);
       const embeddedCover = await prepareCoverImage(originalCover);
       updateProgress(8, "Setting up pages…");
       const css = buildPageCSS(
@@ -1072,7 +1085,7 @@ const BookletModal = ({ program, onClose, printMode = false }) => {
     updateProgress(5, "Preparing cover image…");
 
     try {
-      const originalCover = bookletData.program?.coverImageUrl || coverImage;
+      const originalCover = resolveCoverUrl(bookletData);
       const embeddedCover = await prepareCoverImage(originalCover);
       updateProgress(55, "Building Word document…");
       const css = buildPageCSS(
@@ -1127,7 +1140,7 @@ const BookletModal = ({ program, onClose, printMode = false }) => {
     setBusy("print");
     updateProgress(5, "Preparing cover image…");
     try {
-      const originalCover = bookletData.program?.coverImageUrl || coverImage;
+      const originalCover = resolveCoverUrl(bookletData);
       const embeddedCover = await prepareCoverImage(originalCover);
       updateProgress(55, "Preparing print document…");
       const css = buildPageCSS(
