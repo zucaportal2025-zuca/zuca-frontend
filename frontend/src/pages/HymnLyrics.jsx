@@ -6,9 +6,11 @@ import logo from "../assets/zuca-logo.png";
 import {
   useParams, useNavigate, Link, useSearchParams,
 } from "react-router-dom";
+import axios from "axios";
+import BASE_URL from "../api";
 import {
   FiHeart, FiShare2, FiCopy, FiChevronLeft, FiChevronRight,
-  FiDownload,
+  FiDownload, FiEdit3, FiPlus, FiUpload, FiX,
 } from "react-icons/fi";
 import {
   BsWhatsapp, BsTelegram, BsTwitter, BsMusicNoteBeamed,
@@ -65,6 +67,8 @@ const esc = (s) =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 
+const PLACEHOLDER_LYRICS = "[Pending - Add lyrics]";
+
 /* =========================================================
    COMPONENT
 ========================================================= */
@@ -81,6 +85,20 @@ export default function HymnLyrics() {
   const [favorites, setFavorites] = useState([]);
   const [fontSize, setFontSize] = useState(16);
   const [showShareMenu, setShowShareMenu] = useState(false);
+
+  // Lyrics editor (for existing song)
+  const [editingLyrics, setEditingLyrics] = useState(false);
+  const [lyricsDraft, setLyricsDraft] = useState("");
+  const [savingLyrics, setSavingLyrics] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+
+  // New hymn modal
+  const [newHymnModal, setNewHymnModal] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newReference, setNewReference] = useState("");
+  const [newLyrics, setNewLyrics] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [extractingNew, setExtractingNew] = useState(false);
 
   const token = localStorage.getItem("token");
 
@@ -157,6 +175,134 @@ export default function HymnLyrics() {
   };
 
   /* =========================================================
+     LYRICS EDITOR (existing song)
+  ========================================================= */
+  const openLyricsEditor = () => {
+    setLyricsDraft(song?.lyrics || "");
+    setEditingLyrics(true);
+  };
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setExtracting(true);
+    showToast("Extracting lyrics...");
+    try {
+      const fd = new FormData();
+      fd.append("image", file);
+      const res = await axios.post(
+        `${BASE_URL}/api/songs/extract-lyrics-from-image`,
+        fd,
+        { headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" } }
+      );
+      if (res.data?.lyrics) {
+        setLyricsDraft(res.data.lyrics);
+        showToast("Extracted — review and save");
+      } else {
+        showToast("No lyrics extracted");
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Could not extract lyrics");
+    } finally {
+      setExtracting(false);
+      e.target.value = "";
+    }
+  };
+
+  const saveLyrics = async () => {
+    if (!song || savingLyrics) return;
+    setSavingLyrics(true);
+    try {
+      const songKey = song.id || song.title;
+      const res = await axios.patch(
+        `${BASE_URL}/api/songs/${encodeURIComponent(songKey)}/lyrics`,
+        { lyrics: lyricsDraft },
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      );
+      if (res.data?.song) {
+        setSong({ ...song, lyrics: res.data.song.lyrics });
+        setEditingLyrics(false);
+        showToast("Lyrics saved");
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Could not save lyrics");
+    } finally {
+      setSavingLyrics(false);
+    }
+  };
+
+  /* =========================================================
+     NEW HYMN MODAL
+  ========================================================= */
+  const openNewHymnModal = () => {
+    setNewTitle("");
+    setNewReference("");
+    setNewLyrics("");
+    setNewHymnModal(true);
+  };
+
+  const handleNewImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setExtractingNew(true);
+    showToast("Extracting lyrics...");
+    try {
+      const fd = new FormData();
+      fd.append("image", file);
+      const res = await axios.post(
+        `${BASE_URL}/api/songs/extract-lyrics-from-image`,
+        fd,
+        { headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" } }
+      );
+      if (res.data?.lyrics) {
+        setNewLyrics(res.data.lyrics);
+        showToast("Extracted — review and save");
+      } else {
+        showToast("No lyrics extracted");
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Could not extract lyrics");
+    } finally {
+      setExtractingNew(false);
+      e.target.value = "";
+    }
+  };
+
+  const createNewHymn = async () => {
+    if (!newTitle.trim()) {
+      showToast("Please enter a title");
+      return;
+    }
+    if (creating) return;
+    setCreating(true);
+    try {
+      const res = await axios.post(
+        `${BASE_URL}/api/songs`,
+        {
+          title: newTitle.trim(),
+          lyrics: newLyrics,
+          reference: newReference.trim(),
+        },
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      );
+      if (res.data?.song) {
+        showToast("Hymn added to the book");
+        setNewHymnModal(false);
+        navigate(`/hymn/${encodeURIComponent(res.data.song.title)}`);
+      }
+    } catch (err) {
+      console.error(err);
+      const msg = err?.response?.data?.error || "Could not create hymn";
+      showToast(msg);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  /* =========================================================
      ON-SCREEN RENDERER
   ========================================================= */
   const parseLine = (line, key) => {
@@ -198,29 +344,29 @@ export default function HymnLyrics() {
   const renderVerse = (verse) => verse.split("\n").map((line, i) => parseLine(line, i));
 
   /* =========================================================
-     FLOW HELPERS — Hymn Sheet Layout
+     FLOW HELPERS (unchanged)
   ========================================================= */
   const A4_MAX_LINES_BY_COL = { 1: 48, 2: 40 };
 
-  const buildHymnLineItems = (song) => {
+  const buildHymnLineItems = (s) => {
     const all = [];
     all.push({
       type: "song-title",
-      content: song.title,
-      html: `<div class="song-title">${esc(song.title)}</div>`,
+      content: s.title,
+      html: `<div class="song-title">${esc(s.title)}</div>`,
       lines: 1.5,
       group: "hymn",
     });
-    if (song.reference) {
+    if (s.reference) {
       all.push({
         type: "lyric",
-        html: `<div class="song-lyrics"><div class="lyric-line" style="font-style:italic;color:#64748b;text-align:center;font-size:10pt;">${esc(song.reference)}</div></div>`,
+        html: `<div class="song-lyrics"><div class="lyric-line" style="font-style:italic;color:#64748b;text-align:center;font-size:10pt;">${esc(s.reference)}</div></div>`,
         lines: 1,
         group: "hymn",
       });
     }
-    if (song.lyrics) {
-      song.lyrics.split("\n").forEach((l) => {
+    if (s.lyrics) {
+      s.lyrics.split("\n").forEach((l) => {
         if (l && l.trim() !== "") {
           all.push({
             type: "lyric",
@@ -252,16 +398,13 @@ export default function HymnLyrics() {
     const totalLines = items.reduce((s, it) => s + it.lines, 0);
     const totalCapacity = maxPerCol * colCount;
 
-    // If it fits on one page and we want balanced columns (image export)
     if (balanceColumns && totalLines <= totalCapacity && colCount > 1) {
       const targetPerCol = totalLines / colCount;
       const cols = Array.from({ length: colCount }, () => []);
-      let cIdx = 0;
-      let cLines = 0;
+      let cIdx = 0, cLines = 0;
       for (const item of items) {
         if (cLines + item.lines > targetPerCol && cIdx < colCount - 1) {
-          cIdx++;
-          cLines = 0;
+          cIdx++; cLines = 0;
         }
         cols[cIdx].push(item);
         cLines += item.lines;
@@ -300,8 +443,8 @@ export default function HymnLyrics() {
       ${totalPages > 1 ? `<div class="bk-page-num">Page ${idx + 1} of ${totalPages}</div>` : ""}
     </div>`;
 
-  const buildHymnBookletDoc = (song, overrideColumns = null, balanceColumns = false) => {
-    const items = buildHymnLineItems(song);
+  const buildHymnBookletDoc = (s, overrideColumns = null, balanceColumns = false) => {
+    const items = buildHymnLineItems(s);
     const columns = overrideColumns || chooseColumnCount(items);
     const pages = flowIntoBookletPages(items, columns, balanceColumns);
     const fullDoc = pages.map((pg, i) => buildPageHTML(pg, i, pages.length, columns)).join("");
@@ -309,51 +452,31 @@ export default function HymnLyrics() {
     let css = buildPageCSS("A4", columns, "", "#FFD700");
 
     css += `
-      .bk-page.hymn-sheet {
-        padding: 18mm 16mm !important;
-        font-size: 12pt;
-      }
-      .bk-page.hymn-sheet .bk-body {
-        align-items: start;
-      }
+      .bk-page.hymn-sheet { padding: 18mm 16mm !important; font-size: 12pt; }
+      .bk-page.hymn-sheet .bk-body { align-items: start; }
       .bk-page.hymn-sheet .song-title {
         font-family: Georgia, "Times New Roman", serif;
-        font-size: 18pt !important;
-        font-weight: 700;
-        color: #1e293b;
-        text-align: center;
-        border-bottom: 1px solid #e2e8f0;
-        padding-bottom: 8px;
-        margin: 0 0 12px 0 !important;
+        font-size: 18pt !important; font-weight: 700; color: #1e293b;
+        text-align: center; border-bottom: 1px solid #e2e8f0;
+        padding-bottom: 8px; margin: 0 0 12px 0 !important;
         letter-spacing: 0.01em;
       }
       .bk-page.hymn-sheet.single-col .song-lyrics {
-        font-size: 13pt !important;
-        line-height: 1.85 !important;
-        margin-left: 0 !important;
-        text-align: center;
+        font-size: 13pt !important; line-height: 1.85 !important;
+        margin-left: 0 !important; text-align: center;
       }
-      .bk-page.hymn-sheet.single-col .song-lyrics .lyric-line {
-        padding: 3px 0;
-      }
+      .bk-page.hymn-sheet.single-col .song-lyrics .lyric-line { padding: 3px 0; }
       .bk-page.hymn-sheet.single-col .song-lyrics .chorus-line {
-        text-align: left;
-        margin: 8px auto;
-        max-width: 90%;
+        text-align: left; margin: 8px auto; max-width: 90%;
       }
       .bk-page.hymn-sheet.single-col .song-lyrics .verse-number {
-        font-size: 13pt;
-        margin-top: 12px;
-        text-align: center;
+        font-size: 13pt; margin-top: 12px; text-align: center;
       }
       .bk-page.hymn-sheet.single-col .song-lyrics .section-title-line {
-        font-size: 12pt;
-        text-align: center;
-        margin-top: 10px;
+        font-size: 12pt; text-align: center; margin-top: 10px;
       }
       .bk-page.hymn-sheet.two-col .song-lyrics {
-        font-size: 10.5pt !important;
-        line-height: 1.65 !important;
+        font-size: 10.5pt !important; line-height: 1.65 !important;
         margin-left: 4px !important;
       }
     `;
@@ -366,49 +489,37 @@ export default function HymnLyrics() {
   };
 
   /* =========================================================
-     PDF EXPORT
+     EXPORTERS (unchanged — PDF, Word, Image, Text)
   ========================================================= */
   const downloadAsPDF = async () => {
     try {
       showToast("Preparing PDF...");
       const { jsPDF } = await import("jspdf");
-
       const paperSize = "A4";
       const p = PAPER[paperSize];
       const { fullDoc, css, pages } = buildHymnBookletDoc(song);
 
       const container = document.createElement("div");
-      container.style.cssText = `
-        position: fixed; left: -20000px; top: 0;
-        width: ${p.w}mm; background: #fff;
-        pointer-events: none; opacity: 1;
-      `;
+      container.style.cssText = `position: fixed; left: -20000px; top: 0; width: ${p.w}mm; background: #fff; pointer-events: none; opacity: 1;`;
       container.innerHTML = `<style>${css}</style>${fullDoc}`;
       document.body.appendChild(container);
 
       try {
         if (document.fonts?.ready) await document.fonts.ready;
-
         const pageEls = Array.from(container.querySelectorAll(".bk-page"));
         if (!pageEls.length) throw new Error("No pages to render");
 
         const firstCanvas = await html2canvas(pageEls[0], {
-          scale: 1.5,
-          backgroundColor: "#ffffff",
-          logging: false,
+          scale: 1.5, backgroundColor: "#ffffff", logging: false,
           useCORS: true,
           windowWidth: Math.max(pageEls[0].scrollWidth, pageEls[0].offsetWidth),
           windowHeight: Math.max(pageEls[0].scrollHeight, pageEls[0].offsetHeight),
         });
 
-        const singlePageHeight = Math.min(
-          p.h,
-          Math.max(120, (firstCanvas.height / firstCanvas.width) * p.w + 8)
-        );
+        const singlePageHeight = Math.min(p.h, Math.max(120, (firstCanvas.height / firstCanvas.width) * p.w + 8));
 
         const pdf = new jsPDF({
-          orientation: "portrait",
-          unit: "mm",
+          orientation: "portrait", unit: "mm",
           format: pages.length === 1 ? [p.w, singlePageHeight] : [p.w, p.h],
           compress: true,
         });
@@ -416,29 +527,22 @@ export default function HymnLyrics() {
         for (let i = 0; i < pageEls.length; i++) {
           const el = pageEls[i];
           const canvas = i === 0 ? firstCanvas : await html2canvas(el, {
-            scale: 1.5,
-            backgroundColor: "#ffffff",
-            logging: false,
+            scale: 1.5, backgroundColor: "#ffffff", logging: false,
             useCORS: true,
             windowWidth: Math.max(el.scrollWidth, el.offsetWidth),
             windowHeight: Math.max(el.scrollHeight, el.offsetHeight),
           });
-
-          if (!canvas.width || !canvas.height) {
-            throw new Error(`Page ${i + 1} rendered empty`);
-          }
+          if (!canvas.width || !canvas.height) throw new Error(`Page ${i + 1} rendered empty`);
           const imgData = canvas.toDataURL("image/jpeg", 0.92);
 
           if (pages.length === 1) {
             const ratio = canvas.height / canvas.width;
-            const actualH = p.w * ratio;
-            pdf.addImage(imgData, "JPEG", 0, 0, p.w, actualH, undefined, "FAST");
+            pdf.addImage(imgData, "JPEG", 0, 0, p.w, p.w * ratio, undefined, "FAST");
           } else {
             if (i > 0) pdf.addPage([p.w, p.h], "portrait");
             pdf.addImage(imgData, "JPEG", 0, 0, p.w, p.h, undefined, "FAST");
           }
         }
-
         pdf.save(`${song.title.replace(/[^a-z0-9]/gi, "_")}.pdf`);
         showToast("PDF downloaded");
       } finally {
@@ -450,14 +554,10 @@ export default function HymnLyrics() {
     }
   };
 
-  /* =========================================================
-     WORD EXPORT
-  ========================================================= */
   const downloadAsWord = () => {
     try {
       showToast("Preparing Word document...");
       const { fullDoc, css } = buildHymnBookletDoc(song);
-
       const htmlContent = `<!DOCTYPE html>
         <html xmlns:o="urn:schemas-microsoft-com:office:office"
               xmlns:w="urn:schemas-microsoft-com:office:word"
@@ -470,7 +570,6 @@ export default function HymnLyrics() {
         </head>
         <body>${fullDoc}</body>
         </html>`;
-
       const blob = new Blob([htmlContent], { type: "application/msword;charset=utf-8" });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -487,34 +586,24 @@ export default function HymnLyrics() {
     }
   };
 
-  /* =========================================================
-     IMAGE EXPORT — forced 2 balanced columns so it's compact
-  ========================================================= */
   const downloadAsImage = async () => {
     try {
       showToast("Preparing image...");
       const paperSize = "A4";
       const p = PAPER[paperSize];
-      // Force 2 columns + balanced split so the image is never super tall
       const { fullDoc, css } = buildHymnBookletDoc(song, 2, true);
 
       const container = document.createElement("div");
-      container.style.cssText = `
-        position: fixed; left: -20000px; top: 0;
-        width: ${p.w}mm; background: #fff;
-        pointer-events: none; opacity: 1;
-      `;
+      container.style.cssText = `position: fixed; left: -20000px; top: 0; width: ${p.w}mm; background: #fff; pointer-events: none; opacity: 1;`;
       container.innerHTML = `<style>${css}</style>${fullDoc}`;
       document.body.appendChild(container);
 
       try {
         if (document.fonts?.ready) await document.fonts.ready;
-
         const pageEls = Array.from(container.querySelectorAll(".bk-page"));
         if (!pageEls.length) throw new Error("Nothing to render");
 
-        let totalHeight = 0;
-        let maxWidth = 0;
+        let totalHeight = 0, maxWidth = 0;
         const metrics = pageEls.map((el) => {
           const r = el.getBoundingClientRect();
           totalHeight += r.height;
@@ -523,10 +612,7 @@ export default function HymnLyrics() {
         });
 
         const wrapper = document.createElement("div");
-        wrapper.style.cssText = `
-          position: fixed; left: -20000px; top: 0;
-          width: ${maxWidth}px; background: #fff;
-        `;
+        wrapper.style.cssText = `position: fixed; left: -20000px; top: 0; width: ${maxWidth}px; background: #fff;`;
         metrics.forEach((m, i) => {
           const clone = m.el.cloneNode(true);
           if (i < metrics.length - 1) clone.style.marginBottom = "16px";
@@ -536,9 +622,7 @@ export default function HymnLyrics() {
 
         try {
           const canvas = await html2canvas(wrapper, {
-            scale: 2,
-            backgroundColor: "#ffffff",
-            logging: false,
+            scale: 2, backgroundColor: "#ffffff", logging: false,
             useCORS: true,
             windowWidth: maxWidth,
             windowHeight: totalHeight + metrics.length * 16,
@@ -560,9 +644,6 @@ export default function HymnLyrics() {
     }
   };
 
-  /* =========================================================
-     TEXT EXPORT
-  ========================================================= */
   const downloadAsText = () => {
     try {
       showToast("Preparing text file...");
@@ -602,7 +683,6 @@ export default function HymnLyrics() {
   if (error || !song) {
     return (
       <div className="hl-error-page">
-        <div className="hl-error-icon">😔</div>
         <h3 className="hl-error-title">Song not found</h3>
         <p className="hl-error-text">
           {error || "The hymn you're looking for doesn't exist"}
@@ -614,12 +694,12 @@ export default function HymnLyrics() {
     );
   }
 
-  const verses = formatLyrics(song.lyrics);
+  const rawLyrics = song.lyrics || "";
+  const hasLyrics = rawLyrics.trim() !== "" && rawLyrics.trim() !== PLACEHOLDER_LYRICS;
+  const verses = formatLyrics(hasLyrics ? rawLyrics : "");
   const isFavorite = favorites.includes(id);
   const pageTitle = `${song.title} Lyrics | Zetech Catholic Action`;
-  const pageDescription = `Read the full lyrics of ${song.title}${
-    song.reference ? ` (${song.reference})` : ""
-  } from the Zetech Catholic Action Hymn Book.`;
+  const pageDescription = `Read the full lyrics of ${song.title}${song.reference ? ` (${song.reference})` : ""} from the Zetech Catholic Action Hymn Book.`;
 
   return (
     <>
@@ -644,7 +724,10 @@ export default function HymnLyrics() {
               <FiChevronLeft size={16} /> Home
             </button>
             <button className="hl-back-btn" onClick={() => navigate("/hymns")}>
-              <FiChevronLeft size={16} /> Full Hymn
+              <FiChevronLeft size={16} /> All Hymns
+            </button>
+            <button className="hl-back-btn hl-back-btn-new" onClick={openNewHymnModal} title="Add a new hymn">
+              <FiPlus size={16} /> New Hymn
             </button>
             <div className="hl-topbar-actions">
               <button className={`hl-action-btn ${isFavorite ? "active" : ""}`} onClick={toggleFavorite} title="Favorite">
@@ -653,6 +736,11 @@ export default function HymnLyrics() {
               <button className="hl-action-btn" onClick={copyToClipboard} title="Copy lyrics">
                 <FiCopy size={15} />
               </button>
+              {hasLyrics && (
+                <button className="hl-action-btn" onClick={openLyricsEditor} title="Edit lyrics">
+                  <FiEdit3 size={15} />
+                </button>
+              )}
               <div className="hl-share-wrap">
                 <button className={`hl-action-btn ${showShareMenu ? "active" : ""}`} onClick={() => setShowShareMenu(!showShareMenu)} title="Share">
                   <FiShare2 size={15} />
@@ -677,15 +765,59 @@ export default function HymnLyrics() {
                 <h1 className="hl-title">{song.title}</h1>
                 {song.reference && <div className="hl-reference">{song.reference}</div>}
               </div>
+
               <div className="hl-lyrics">
-                {verses.length > 0 ? (
+                {editingLyrics ? (
+                  <div className="hl-edit-box">
+                    <div className="hl-edit-head">
+                      <strong>{hasLyrics ? "Edit Lyrics" : "Add Lyrics"}</strong>
+                      <div className="hl-edit-head-actions">
+                        <label className="hl-edit-upload">
+                          <FiUpload size={12} /> {extracting ? "Extracting..." : "Extract from image"}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleImageUpload}
+                            disabled={extracting}
+                            style={{ display: "none" }}
+                          />
+                        </label>
+                        <button
+                          className="hl-edit-btn hl-edit-cancel"
+                          onClick={() => setEditingLyrics(false)}
+                          disabled={savingLyrics}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className="hl-edit-btn hl-edit-save"
+                          onClick={saveLyrics}
+                          disabled={savingLyrics || extracting || !lyricsDraft.trim()}
+                        >
+                          {savingLyrics ? "Saving..." : "Save Lyrics"}
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      className="hl-edit-textarea"
+                      value={lyricsDraft}
+                      onChange={(e) => setLyricsDraft(e.target.value)}
+                      placeholder="Write or paste lyrics here, or upload an image of the hymn..."
+                      rows={22}
+                    />
+                  </div>
+                ) : verses.length > 0 ? (
                   verses.map((verse, index) => (
                     <div key={index} className="hl-verse">{renderVerse(verse)}</div>
                   ))
                 ) : (
-                  <p className="hl-line" style={{ fontSize: `${fontSize}px` }}>
-                    {song.lyrics ? song.lyrics : "No lyrics available"}
-                  </p>
+                  <div className="hl-empty-lyrics">
+                    <div className="hl-empty-title">No lyrics yet</div>
+                    <p>Help the choir by adding lyrics for this hymn.</p>
+                    <button className="hl-add-lyrics-cta" onClick={openLyricsEditor}>
+                      <FiEdit3 size={15} /> Add Lyrics
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -717,6 +849,86 @@ export default function HymnLyrics() {
             </aside>
           </div>
         </div>
+
+        {newHymnModal && (
+          <div className="hl-modal-overlay" onClick={() => !creating && setNewHymnModal(false)}>
+            <div className="hl-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="hl-modal-head">
+                <strong>Add New Hymn</strong>
+                <button
+                  className="hl-modal-close"
+                  onClick={() => setNewHymnModal(false)}
+                  disabled={creating}
+                  aria-label="Close"
+                >
+                  <FiX size={16} />
+                </button>
+              </div>
+              <div className="hl-modal-body">
+                <div className="hl-form-row">
+                  <label className="hl-form-label">Title <span className="hl-form-required">*</span></label>
+                  <input
+                    className="hl-form-input"
+                    type="text"
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    placeholder="Enter hymn title"
+                    autoFocus
+                  />
+                </div>
+                <div className="hl-form-row">
+                  <label className="hl-form-label">Reference <span className="hl-form-optional">(optional)</span></label>
+                  <input
+                    className="hl-form-input"
+                    type="text"
+                    value={newReference}
+                    onChange={(e) => setNewReference(e.target.value)}
+                    placeholder="e.g. ATM 133 21-F"
+                  />
+                </div>
+                <div className="hl-form-row">
+                  <div className="hl-form-label-row">
+                    <label className="hl-form-label">Lyrics</label>
+                    <label className="hl-edit-upload">
+                      <FiUpload size={12} /> {extractingNew ? "Extracting..." : "Extract from image"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleNewImageUpload}
+                        disabled={extractingNew}
+                        style={{ display: "none" }}
+                      />
+                    </label>
+                  </div>
+                  <textarea
+                    className="hl-edit-textarea"
+                    value={newLyrics}
+                    onChange={(e) => setNewLyrics(e.target.value)}
+                    placeholder="Write or paste lyrics here, or upload an image of the hymn..."
+                    rows={16}
+                  />
+                </div>
+              </div>
+              <div className="hl-modal-foot">
+                <button
+                  className="hl-edit-btn hl-edit-cancel"
+                  onClick={() => setNewHymnModal(false)}
+                  disabled={creating}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="hl-edit-btn hl-edit-save"
+                  onClick={createNewHymn}
+                  disabled={creating || extractingNew || !newTitle.trim()}
+                >
+                  {creating ? "Creating..." : "Create Hymn"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <style>{mainCSS}</style>
       </motion.div>
     </>
@@ -726,10 +938,12 @@ export default function HymnLyrics() {
 const baseCSS = `
   .hl-page { background: #fafafa; min-height: 100vh; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #171717; -webkit-font-smoothing: antialiased; }
   .hl-container { padding: 24px 32px 60px; max-width: 1100px; margin: 0 auto; }
-  .hl-topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
+  .hl-topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
   .hl-back-btn { display: inline-flex; align-items: center; gap: 4px; padding: 8px 14px; background: #ffffff; border: 1px solid #e5e5e5; border-radius: 9px; color: #262626; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: all 0.15s ease; font-family: inherit; }
   .hl-back-btn:hover { background: #f5f5f5; border-color: #d4d4d4; }
-  .hl-topbar-actions { display: flex; gap: 8px; align-items: center; }
+  .hl-back-btn-new { background: #0f0f0f; color: #ffffff; border-color: #0f0f0f; }
+  .hl-back-btn-new:hover { background: #262626; border-color: #262626; color: #fff; }
+  .hl-topbar-actions { display: flex; gap: 8px; align-items: center; margin-left: auto; }
   .hl-action-btn { width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; background: #ffffff; border: 1px solid #e5e5e5; border-radius: 9px; color: #525252; cursor: pointer; transition: all 0.15s ease; }
   .hl-action-btn:hover { background: #f5f5f5; color: #171717; border-color: #d4d4d4; }
   .hl-action-btn.active { color: #dc2626; border-color: #fecaca; background: #fef2f2; }
@@ -763,6 +977,104 @@ const baseCSS = `
   .hl-line.hl-voice-bass { color: #8e44ad; background: rgba(142, 68, 173, 0.08); }
   .hl-line.hl-two-col { display: flex; justify-content: space-between; gap: 20px; background: #f8f8f8; padding: 3px 10px; border-radius: 4px; text-align: left; }
   .hl-line.hl-two-col span { flex: 1; }
+
+  /* Empty lyrics CTA */
+  .hl-empty-lyrics { text-align: center; padding: 56px 24px; color: #737373; }
+  .hl-empty-title { font-size: 17px; font-weight: 700; color: #0f0f0f; margin-bottom: 6px; }
+  .hl-empty-lyrics p { font-size: 13px; margin: 0 0 20px; line-height: 1.5; }
+  .hl-add-lyrics-cta {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 11px 22px; border-radius: 10px;
+    background: #0f0f0f; color: #fff; border: 0;
+    font-size: 13.5px; font-weight: 700; cursor: pointer;
+    font-family: inherit;
+  }
+  .hl-add-lyrics-cta:hover { background: #262626; }
+
+  /* Editor */
+  .hl-edit-box { display: flex; flex-direction: column; gap: 12px; }
+  .hl-edit-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .hl-edit-head strong { font-size: 14px; color: #0f0f0f; }
+  .hl-edit-head-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .hl-edit-upload {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 7px 12px; border-radius: 8px;
+    background: #eff6ff; border: 1px solid #bfdbfe;
+    color: #1d4ed8; font-size: 12px; font-weight: 700;
+    cursor: pointer; font-family: inherit;
+  }
+  .hl-edit-upload:hover { background: #dbeafe; }
+  .hl-edit-btn {
+    padding: 7px 14px; border-radius: 8px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+    font-family: inherit; border: 1px solid transparent;
+  }
+  .hl-edit-cancel { background: #f5f5f5; color: #525252; border-color: #e5e5e5; }
+  .hl-edit-cancel:hover { background: #e5e5e5; }
+  .hl-edit-save { background: #0f0f0f; color: #ffffff; }
+  .hl-edit-save:hover { background: #262626; }
+  .hl-edit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .hl-edit-textarea {
+    width: 100%; min-height: 420px;
+    padding: 14px; border-radius: 10px;
+    border: 1px solid #e5e5e5;
+    font-family: 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 13px; line-height: 1.6;
+    color: #171717; background: #fafafa;
+    resize: vertical; outline: none;
+  }
+  .hl-edit-textarea:focus { border-color: #0f0f0f; background: #ffffff; }
+
+  /* Modal */
+  .hl-modal-overlay {
+    position: fixed; inset: 0; z-index: 9998;
+    background: rgba(15,23,42,0.65);
+    backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px;
+  }
+  .hl-modal {
+    background: #fff; border-radius: 16px;
+    width: 100%; max-width: 640px;
+    max-height: 92vh; display: flex; flex-direction: column;
+    box-shadow: 0 30px 60px -20px rgba(0,0,0,0.55);
+    overflow: hidden;
+  }
+  .hl-modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px; border-bottom: 1px solid #e5e5e5;
+    font-size: 15px;
+  }
+  .hl-modal-head strong { font-weight: 700; color: #0f0f0f; }
+  .hl-modal-close {
+    width: 32px; height: 32px; border-radius: 8px;
+    border: 0; background: #f5f5f5; color: #525252;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .hl-modal-close:hover { background: #e5e5e5; }
+  .hl-modal-body {
+    padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;
+    overflow-y: auto; flex: 1;
+  }
+  .hl-modal-foot {
+    padding: 14px 20px;
+    display: flex; justify-content: flex-end; gap: 8px;
+    border-top: 1px solid #e5e5e5;
+    background: #fafafa;
+  }
+  .hl-form-row { display: flex; flex-direction: column; gap: 6px; }
+  .hl-form-label-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .hl-form-label { font-size: 12px; font-weight: 700; color: #525252; text-transform: uppercase; letter-spacing: 0.04em; }
+  .hl-form-required { color: #dc2626; }
+  .hl-form-optional { color: #94a3b8; font-weight: 500; text-transform: none; letter-spacing: 0; }
+  .hl-form-input {
+    padding: 10px 12px; border-radius: 9px;
+    border: 1px solid #e5e5e5; background: #fafafa;
+    font-size: 13px; color: #171717;
+    font-family: inherit; outline: none;
+  }
+  .hl-form-input:focus { border-color: #0f0f0f; background: #fff; }
+
   .hl-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 24px; }
   @media (max-width: 900px) { .hl-side { position: static; } }
   .hl-card { background: #ffffff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 16px; }
@@ -779,12 +1091,15 @@ const baseCSS = `
   .hl-nav-btn:hover:not(:disabled) { background: #f5f5f5; border-color: #d4d4d4; }
   .hl-nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
   .hl-error-page { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #fafafa; }
-  .hl-error-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.5; }
   .hl-error-title { font-size: 20px; font-weight: 700; color: #0f0f0f; margin: 0 0 8px 0; }
   .hl-error-text { font-size: 13.5px; color: #737373; margin: 0 0 20px 0; max-width: 380px; }
   .hl-error-btn { padding: 11px 22px; background: #0f0f0f; color: #ffffff; border: none; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background 0.15s ease; font-family: inherit; }
   .hl-error-btn:hover { background: #262626; }
-  @media (max-width: 640px) { .hl-container { padding: 16px 16px 40px; } .hl-topbar { margin-bottom: 16px; } .hl-lyrics { padding: 0; } }
+  @media (max-width: 640px) {
+    .hl-container { padding: 16px 16px 40px; }
+    .hl-topbar { margin-bottom: 16px; }
+    .hl-lyrics { padding: 0; }
+  }
 `;
 
 const mainCSS = `

@@ -8,6 +8,9 @@ import {
   FiHeart,
   FiShare2,
   FiCopy,
+  FiPlus,
+  FiUpload,
+  FiX,
 } from "react-icons/fi";
 import {
   BsWhatsapp,
@@ -45,6 +48,12 @@ export default function HymnBook() {
 
   const [suggestions, setSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+    const [newHymnModal, setNewHymnModal] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newReference, setNewReference] = useState("");
+  const [newLyrics, setNewLyrics] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [extractingNew, setExtractingNew] = useState(false);
   const [isSearchingLive, setIsSearchingLive] = useState(false);
   const debounceTimer = useRef(null);
 
@@ -428,6 +437,72 @@ export default function HymnBook() {
     setTimeout(() => toast.remove(), 3000);
   };
 
+    /* ---------- New hymn modal ---------- */
+  const openNewHymnModal = () => {
+    setNewTitle("");
+    setNewReference("");
+    setNewLyrics("");
+    setNewHymnModal(true);
+  };
+
+  const handleNewImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setExtractingNew(true);
+    showToast("Extracting lyrics...");
+    try {
+      const fd = new FormData();
+      fd.append("image", file);
+      const res = await axios.post(
+        `${BASE_URL}/api/songs/extract-lyrics-from-image`,
+        fd,
+        { headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" } }
+      );
+      if (res.data?.lyrics) {
+        setNewLyrics(res.data.lyrics);
+        showToast("Extracted — review and save");
+      } else {
+        showToast("No lyrics extracted");
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Could not extract lyrics");
+    } finally {
+      setExtractingNew(false);
+      e.target.value = "";
+    }
+  };
+
+  const createNewHymn = async () => {
+    if (!newTitle.trim()) {
+      showToast("Please enter a title");
+      return;
+    }
+    if (creating) return;
+    setCreating(true);
+    try {
+      const res = await axios.post(
+        `${BASE_URL}/api/songs`,
+        { title: newTitle.trim(), lyrics: newLyrics, reference: newReference.trim() },
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      );
+      if (res.data?.song) {
+        showToast("Hymn added");
+        setNewHymnModal(false);
+        // Refresh the list + navigate
+        sessionStorage.removeItem("hymnBookCache");
+        songsLoadedRef.current = false;
+        navigate(`/hymn/${encodeURIComponent(res.data.song.title)}`);
+      }
+    } catch (err) {
+      console.error(err);
+      const msg = err?.response?.data?.error || "Could not create hymn";
+      showToast(msg);
+    } finally {
+      setCreating(false);
+    }
+  };
+
   if (loading && page === 1 && songs.length === 0) {
     return (
       <div style={container}>
@@ -501,6 +576,34 @@ export default function HymnBook() {
             >
               ← Home
             </Link>
+
+                        <button
+              onClick={openNewHymnModal}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "8px 16px",
+                background: "#0f0f0f",
+                border: "2px solid #0f0f0f",
+                borderRadius: "50px",
+                color: "#ffffff",
+                fontSize: "13px",
+                fontWeight: 600,
+                whiteSpace: "nowrap",
+                cursor: "pointer",
+                transition: "all 0.2s ease",
+                fontFamily: "inherit",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = "#262626";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = "#0f0f0f";
+              }}
+            >
+              <FiPlus size={14} /> New Hymn
+            </button>
           </div>
         </div>
 
@@ -800,6 +903,92 @@ export default function HymnBook() {
           </motion.div>
         )}
       </AnimatePresence>
+            {newHymnModal && (
+        <div style={newModalOverlay} onClick={() => !creating && setNewHymnModal(false)}>
+          <div style={newModalContent} onClick={(e) => e.stopPropagation()}>
+            <div style={newModalHead}>
+              <strong>Add New Hymn</strong>
+              <button
+                style={newModalCloseBtn}
+                onClick={() => setNewHymnModal(false)}
+                disabled={creating}
+                aria-label="Close"
+              >
+                <FiX size={16} />
+              </button>
+            </div>
+
+            <div style={newModalBody}>
+              <div style={newFormRow}>
+                <label style={newFormLabel}>
+                  Title <span style={{ color: "#dc2626" }}>*</span>
+                </label>
+                <input
+                  style={newFormInput}
+                  type="text"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="Enter hymn title"
+                  autoFocus
+                />
+              </div>
+
+              <div style={newFormRow}>
+                <label style={newFormLabel}>
+                  Reference <span style={{ color: "#94a3b8", fontWeight: 500 }}>(optional)</span>
+                </label>
+                <input
+                  style={newFormInput}
+                  type="text"
+                  value={newReference}
+                  onChange={(e) => setNewReference(e.target.value)}
+                  placeholder="e.g. ATM 133 21-F"
+                />
+              </div>
+
+              <div style={newFormRow}>
+                <div style={newFormLabelRow}>
+                  <label style={newFormLabel}>Lyrics</label>
+                  <label style={newUploadBtn}>
+                    <FiUpload size={12} /> {extractingNew ? "Extracting..." : "Extract from image"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleNewImageUpload}
+                      disabled={extractingNew}
+                      style={{ display: "none" }}
+                    />
+                  </label>
+                </div>
+                <textarea
+                  style={newFormTextarea}
+                  value={newLyrics}
+                  onChange={(e) => setNewLyrics(e.target.value)}
+                  placeholder="Write or paste lyrics here, or upload an image of the hymn..."
+                  rows={14}
+                />
+              </div>
+            </div>
+
+            <div style={newModalFoot}>
+              <button
+                style={newBtnCancel}
+                onClick={() => setNewHymnModal(false)}
+                disabled={creating}
+              >
+                Cancel
+              </button>
+              <button
+                style={newBtnSave}
+                onClick={createNewHymn}
+                disabled={creating || extractingNew || !newTitle.trim()}
+              >
+                {creating ? "Creating..." : "Create Hymn"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </motion.div>
   );
 }
@@ -1349,6 +1538,158 @@ const suggestionTitle = {
 const suggestionPreview = {
   fontSize: "12px",
   color: "#94a3b8",
+};
+
+const newModalOverlay = {
+  position: "fixed",
+  inset: 0,
+  zIndex: 9998,
+  background: "rgba(15,23,42,0.65)",
+  backdropFilter: "blur(4px)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "16px",
+};
+
+const newModalContent = {
+  background: "#ffffff",
+  borderRadius: "16px",
+  width: "100%",
+  maxWidth: "640px",
+  maxHeight: "92vh",
+  display: "flex",
+  flexDirection: "column",
+  boxShadow: "0 30px 60px -20px rgba(0,0,0,0.55)",
+  overflow: "hidden",
+};
+
+const newModalHead = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  padding: "16px 20px",
+  borderBottom: "1px solid #e5e5e5",
+  fontSize: "15px",
+  fontWeight: 700,
+  color: "#0f0f0f",
+};
+
+const newModalCloseBtn = {
+  width: "32px",
+  height: "32px",
+  borderRadius: "8px",
+  border: 0,
+  background: "#f5f5f5",
+  color: "#525252",
+  cursor: "pointer",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+};
+
+const newModalBody = {
+  padding: "16px 20px",
+  display: "flex",
+  flexDirection: "column",
+  gap: "14px",
+  overflowY: "auto",
+  flex: 1,
+};
+
+const newModalFoot = {
+  padding: "14px 20px",
+  display: "flex",
+  justifyContent: "flex-end",
+  gap: "8px",
+  borderTop: "1px solid #e5e5e5",
+  background: "#fafafa",
+};
+
+const newFormRow = {
+  display: "flex",
+  flexDirection: "column",
+  gap: "6px",
+};
+
+const newFormLabelRow = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "10px",
+};
+
+const newFormLabel = {
+  fontSize: "12px",
+  fontWeight: 700,
+  color: "#525252",
+  textTransform: "uppercase",
+  letterSpacing: "0.04em",
+};
+
+const newFormInput = {
+  padding: "10px 12px",
+  borderRadius: "9px",
+  border: "1px solid #e5e5e5",
+  background: "#fafafa",
+  fontSize: "13px",
+  color: "#171717",
+  fontFamily: "inherit",
+  outline: "none",
+};
+
+const newUploadBtn = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "5px",
+  padding: "6px 10px",
+  borderRadius: "7px",
+  background: "#eff6ff",
+  border: "1px solid #bfdbfe",
+  color: "#1d4ed8",
+  fontSize: "11px",
+  fontWeight: 700,
+  cursor: "pointer",
+  fontFamily: "inherit",
+};
+
+const newFormTextarea = {
+  width: "100%",
+  minHeight: "220px",
+  padding: "12px",
+  borderRadius: "10px",
+  border: "1px solid #e5e5e5",
+  background: "#fafafa",
+  fontFamily: "'SF Mono', Menlo, Consolas, monospace",
+  fontSize: "13px",
+  lineHeight: 1.6,
+  color: "#171717",
+  resize: "vertical",
+  outline: "none",
+};
+
+const newBtnCancel = {
+  padding: "10px 20px",
+  borderRadius: "9px",
+  fontSize: "13px",
+  fontWeight: 700,
+  cursor: "pointer",
+  fontFamily: "inherit",
+  border: "1px solid #e5e5e5",
+  background: "#fff",
+  color: "#525252",
+};
+
+const newBtnSave = {
+  padding: "10px 20px",
+  borderRadius: "9px",
+  fontSize: "13px",
+  fontWeight: 700,
+  cursor: "pointer",
+  fontFamily: "inherit",
+  border: "1px solid transparent",
+  background: "#0f0f0f",
+  color: "#ffffff",
 };
 
 const style = document.createElement("style");
