@@ -13,7 +13,7 @@ import coverImage from "../assets/cover.png";
 /* =========================================================
    PAPER + LAYOUT DEFINITIONS
 ========================================================= */
-const PAPER = {
+export const PAPER = {
   A4:     { w: 210, h: 297, padV: 14, padH: 12 },
   A5:     { w: 148, h: 210, padV: 11, padH: 9  },
   A6:     { w: 105, h: 148, padV: 8,  padH: 7  },
@@ -112,7 +112,7 @@ const safeFilePart = (value) =>
 /* =========================================================
    SHARED PAGE CSS
 ========================================================= */
-const buildPageCSS = (paperSize, columns, bgImage, coverBoxColor = "#FFD700") => {
+export const buildPageCSS = (paperSize, columns, bgImage, coverBoxColor = "#FFD700") => {
   const p = PAPER[paperSize];
   const colGap = columns === 1 ? 0 : columns === 2 ? 7 : 5;
   const scale = p.w / 210;
@@ -472,7 +472,7 @@ const buildPageCSS = (paperSize, columns, bgImage, coverBoxColor = "#FFD700") =>
 /* =========================================================
    LYRIC FORMATTER (module-level, pure)
 ========================================================= */
-const formatLyricLine = (line) => {
+export const formatLyricLine = (line) => {
   if (!line || line.trim() === "") {
     return '<div class="spacer-line">&nbsp;</div>';
   }
