@@ -504,6 +504,10 @@ function AdminSchedules() {
 
  const extractEventsFromSections = () => {
   const events = [];
+  const scheduleYear =
+    formData.semesterPeriod?.start instanceof Date
+      ? formData.semesterPeriod.start.getFullYear()
+      : new Date().getFullYear();
   formData.sections.forEach(section => {
     section.tableRows.forEach(row => {
       if (row.event && row.event.trim()) {
@@ -511,7 +515,7 @@ function AdminSchedules() {
         if (row.dateValue && row.dateValue instanceof Date && !isNaN(row.dateValue)) {
           validDate = row.dateValue;
         } else if (row.date) {
-          const parsed = parseDateString(row.date);
+          const parsed = parseDateString(row.date, scheduleYear);
           validDate = parsed;
         }
         if (validDate && row.event) {
@@ -533,9 +537,9 @@ function AdminSchedules() {
   });
   return events;
 };
-const parseDateString = (dateStr) => {
+const parseDateString = (dateStr, fallbackYear) => {
   if (!dateStr) return null;
-  const currentYear = new Date().getFullYear();
+  const currentYear = fallbackYear || new Date().getFullYear();
   const monthMap = {
     'Jan': 0, 'Feb': 1, 'Mar': 2, 'Apr': 3, 'May': 4, 'Jun': 5,
     'Jul': 6, 'Aug': 7, 'Sep': 8, 'Oct': 9, 'Nov': 10, 'Dec': 11
@@ -545,7 +549,6 @@ const parseDateString = (dateStr) => {
     let day = parseInt(parts[0]);
     let month = monthMap[parts[1]];
     if (!isNaN(day) && month !== undefined) {
-      // ✅ Create date at 12:00 UTC to avoid timezone shift
       return new Date(Date.UTC(currentYear, month, day, 12, 0, 0));
     }
   }
@@ -913,13 +916,16 @@ const parseDateString = (dateStr) => {
           freeText: ""
         }];
       } else {
+        const scheduleYear = schedule.startDate
+          ? new Date(schedule.startDate).getFullYear()
+          : new Date().getFullYear();
         sections = sections.map(section => {
           const parsedRows = (section.tableRows || []).map(row => {
             let dateValue = null;
             let dateDisplay = row.date || "";
             
             if (row.date) {
-              const parsed = parseDateString(row.date);
+              const parsed = parseDateString(row.date, scheduleYear);
               if (parsed) {
                 dateValue = parsed;
                 dateDisplay = parsed.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
