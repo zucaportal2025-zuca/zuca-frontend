@@ -9,6 +9,7 @@ import { initializeDark } from "./utils/darkReader";
 import { MessengerProvider } from "./contexts/MessengerContext";
 import { FloatingPlayerProvider } from "./contexts/FloatingPlayerContext";
 import FloatingPlayer from "./components/FloatingPlayer";
+import ConditionalLayout from "./components/ConditionalLayout";
 
 /* ===== Notification managers (small, keep eager) ===== */
 import badgeManager from "./utils/badgeManager";
@@ -744,6 +745,20 @@ function AppContent() {
           <Route path="/readings/:date" element={<FullReadings />} />
           <Route path="/liturgical-calendar" element={<LiturgicalCalendar />} />
 
+
+          {/* ================= PUBLIC HYMNS (layout when logged in) ================= */}
+<Route element={<ConditionalLayout />}>
+  <Route path="/hymns" element={<HymnBook />} />
+  <Route path="/hymn/:id" element={<HymnLyrics />} />
+   <Route path="/games/tictactoe" element={<TicTacToe />} />
+            <Route path="/games/snake" element={<Snake />} />
+            <Route path="/games/trivia" element={<BibleTrivia />} />
+            <Route path="/games/chess" element={<Chess />} />
+</Route>
+
+
+         
+
           {/* Legal pages */}
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/terms" element={<TermsOfService />} />
@@ -824,9 +839,7 @@ function AppContent() {
             <Route path="/jumuia-contributions" element={<JumuiaDashboard />} />
             <Route path="/join-jumuia" element={<JoinJumuia />} />
 
-            {/* ✅ DUPLICATE REMOVED: /hymns and /hymn/:id only here now */}
-            <Route path="/hymns" element={<HymnBook />} />
-            <Route path="/hymn/:id" element={<HymnLyrics />} />
+           
 
             <Route path="/chat" element={<Chat />} />
             <Route path="/messenger" element={<MessengerPage />} />
@@ -877,10 +890,7 @@ function AppContent() {
             />
 
             {/* GAMES */}
-            <Route path="/games/tictactoe" element={<TicTacToe />} />
-            <Route path="/games/snake" element={<Snake />} />
-            <Route path="/games/trivia" element={<BibleTrivia />} />
-            <Route path="/games/chess" element={<Chess />} />
+           
             <Route path="/minutes" element={<MinutesList />} />
           </Route>
 

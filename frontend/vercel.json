@@ -2,7 +2,7 @@
   "redirects": [
     {
       "source": "/sitemap.xml",
-      "destination": "https://zuca-backend-iw9p.onrender.com/api/sitemap",
+      "destination": "https://backend.zetechcatholicaction.com/api/sitemap",
       "permanent": true
     }
   ],
